@@ -3,7 +3,7 @@
 Replaces the previous faster-whisper batch transcription service. AMAP has
 exactly ONE speech-recognition engine: Vosk (offline, streaming).
 
-Architecture (see VOSK_VOICE_FEASIBILITY_REPORT.md):
+Architecture (see docs/reports/VOSK_VOICE_FEASIBILITY_REPORT.md):
 
     Browser microphone
       -> WebSocket PCM frames

@@ -1,7 +1,7 @@
 # AMAP Documentation Index
 
 Start here: the root [`README.md`](../README.md) covers quickstart, usage,
-configuration, and deployment. This index maps the deeper documentation.
+repository structure, and the local demo. This index maps the deeper documentation.
 
 ## Standard set (required)
 
@@ -24,6 +24,9 @@ contract (ADR-0008):
 
 | Document | Contents |
 |---|---|
+| [Project review](PROJECT_REVIEW.md) | Verified findings, test results, and proposed fixes |
+| [Real-time interaction report](reports/REALTIME_INTERACTION_REPORT.md) | Historical interaction measurements |
+| [Vosk feasibility report](reports/VOSK_VOICE_FEASIBILITY_REPORT.md) | Speech recognition experiments and results |
 | [`MASTER_SPEC.md`](MASTER_SPEC.md) | Master specification |
 | [`API_CONTRACT.md`](API_CONTRACT.md) | REST API contract |
 | [`AI.md`](AI.md) | AI perception/intent subsystem specification |

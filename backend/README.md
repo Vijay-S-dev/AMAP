@@ -1,53 +1,27 @@
-# AMAP Backend Services
+# AMAP backend
 
-FastAPI 0.115+ core platform powering the Accessible Multimodal Assembly Platform (AMAP).
+The FastAPI backend serves the worker, supervisor, and administrator interfaces. Routes receive requests, services apply workflow rules, and repositories read and write PostgreSQL records. Application setup and error handlers live in `app/`. Request logging, rate limiting, and response headers live in `middleware/`.
 
----
+## Run locally
 
-## 🏛️ Architecture
+For the full demo, use the [Docker quickstart](../README.md#quickstart). For native development, use Python 3.11 and PostgreSQL 16. From the repository root, activate a Python virtual environment and install dependencies.
 
-- **`app/`**: FastAPI application initialization, lifecycle hooks, CORS middleware, global dependency injection (`get_current_user`, `require_roles`, `require_permissions`, `validate_organization_access`).
-- **`middleware/`**:
-  - `security_headers.py`: Injects CSP, X-Frame-Options, XSS protection, Referrer policy.
-  - `rate_limiting.py`: Sliding-window in-memory limiter for brute-force prevention.
-  - `logging_middleware.py`: Structured JSON request/response telemetry.
-  - `error_handling.py`: Exception shield formatting domain exceptions into RFC 7807 problem details.
-- **`models/`**: Strict Pydantic v2 domain schemas (`extra = 'forbid'`) enforcing complete schema validation.
-- **`repositories/`**: 23 Parameterized Database Repositories executing direct SQL with zero string concatenation.
-- **`services/`**: Pure domain logic layer (Multimodal Fusion, Gesture Pipeline, Voice Pipeline, Personalization Engine, Admin Service, Authorization Service).
-- **`utils/`**: PBKDF2 cryptography (`security.py`), JWT token issuance, tenant context managers (`tenant_context.py`), Supabase helper (`supabase.py`).
-- **`tests/`**: 379 Automated unit, integration, security audit, and accessibility tests.
-
----
-
-## ⚙️ Configuration & Environment Variables
-
-Create `.env` inside `backend/`:
-```ini
-ENVIRONMENT=development
-DATABASE_URL=postgresql://postgres:postgres@localhost:5432/amap
-SECRET_KEY=amap-dev-super-secret-key-change-in-production-min32chars
-ALGORITHM=HS256
-ACCESS_TOKEN_EXPIRE_MINUTES=60
-PBKDF2_ITERATIONS=600000
-RATE_LIMIT_LOGIN_MAX_REQUESTS=10
-RATE_LIMIT_LOGIN_WINDOW_SECONDS=60
-CORS_ORIGINS=http://localhost:3000,http://127.0.0.1:3000
-
-# Optional Supabase Connection
-SUPABASE_URL=https://your-project.supabase.co
-SUPABASE_ANON_KEY=your-anon-key
-SUPABASE_SERVICE_ROLE_KEY=your-service-role-key
+```sh
+python -m pip install -r backend/requirements.txt
 ```
 
----
+Create a local database and export its connection string as `DATABASE_URL` in your shell so that the migration and seed commands can read it. The application also reads a `.env` file at the repository root. See the [environment template](../.env.example) for configuration names, including `JWT_SECRET_KEY` and `CORS_ALLOWED_ORIGINS`.
 
-## 🧪 Testing
-
-Run all 379 tests:
-```bash
-python -m pytest -q
+```sh
+python scripts/migrate.py
+python scripts/seed.py
 ```
+
+For speech recognition, run `python scripts/prefetch_vosk_models.py` from the repository root.
+
+## Tests
+
+From the `backend/` directory, run `python -m pytest -q` against a dedicated, migrated and seeded test database.
 
 Run targeted suites:
 ```bash
@@ -63,7 +37,7 @@ python -m pytest tests/test_multimodal_processing.py tests/test_personalization_
 
 ---
 
-## 🚀 Running Dev Server
+## Development server
 
 ```bash
 uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload

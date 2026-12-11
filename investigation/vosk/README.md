@@ -1,6 +1,6 @@
 # Vosk feasibility investigation artifacts (NON-PRODUCTION)
 
-Supporting material for /VOSK_VOICE_FEASIBILITY_REPORT.md. Nothing here is used
+Supporting material for the [Vosk feasibility report](../../docs/reports/VOSK_VOICE_FEASIBILITY_REPORT.md). Nothing here is used
 by the AMAP application. Scripts were run in an isolated venv against the
 read-only production service classes.
 

@@ -13,6 +13,8 @@ under Unreleased).
 
 ### Added
 
+- Added a reviewer guide and a code review with verification results. Moved the two engineering reports into `docs/reports/` and removed redundant directory placeholders.
+
 - Documentation standardization: root `CONTRIBUTING.md`,
   `CODE_OF_CONDUCT.md`, `CHANGELOG.md`, `SECURITY.md`;
   `docs/AI_INTERACTION_GUIDE.md`, `docs/IMPROVEMENT_AREAS.md`;

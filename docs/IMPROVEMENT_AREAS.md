@@ -6,6 +6,8 @@ where the work would land. Companion documents: [`ROADMAP.md`](ROADMAP.md)
 (priorities and planned work) and [`TESTING_AND_RELIABILITY.md`](TESTING_AND_RELIABILITY.md)
 (coverage detail).
 
+See the [project review](PROJECT_REVIEW.md) for reproduced fusion, migration, and CI issues.
+
 ## Testing
 
 - **Supervisor service coverage (72%).** The largest service
@@ -23,16 +25,12 @@ where the work would land. Companion documents: [`ROADMAP.md`](ROADMAP.md)
 ## Release & distribution
 
 - **No tagged releases.** No version exists yet (backend reports `0.1.0`
-  informally); no changelog history before 2026-09; badges for build
-  status/version are static. Blocking: a versioning policy
+  informally); no changelog history before 2026-09. Blocking: a versioning policy
   (see [`ROADMAP.md`](ROADMAP.md)).
 - **No registry publishing.** Images build locally (`amap-backend:local`)
   only. Docker Hub descriptions are staged
   (`deployment/docker/description/`) and validated in CI, but nothing is
   pushed and no sync step exists.
-- **Static badges.** README build/tests/coverage badges are hardcoded
-  text; live GitHub Actions badges need the repository public (or at least
-  reachable) and a version badge needs a release.
 
 ## Documentation
 

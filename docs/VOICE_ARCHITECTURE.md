@@ -2,7 +2,7 @@
 
 Hybrid Control Interface has exactly **one** speech-recognition engine: **Vosk** (offline,
 streaming, free-form). The previous faster-whisper batch pipeline was removed
-completely (see `VOSK_VOICE_FEASIBILITY_REPORT.md` for the investigation that
+completely (see [the Vosk feasibility report](reports/VOSK_VOICE_FEASIBILITY_REPORT.md) for the investigation that
 led to this decision).
 
 ## User experience
