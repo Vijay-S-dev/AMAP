@@ -32,3 +32,13 @@ AMAP helps assembly workers navigate digital instructions with gestures, spoken 
 ## Repository cleanup
 
 The two engineering reports now live in [docs/reports](reports/). The experiments and audio samples in [investigation](../investigation/) explain how the team evaluated voice and gesture input, so they remain available. The 23 empty directory placeholders were redundant because every affected directory already contained tracked files or subdirectories. The project README now points visitors to setup, the demo, the architecture, and this review.
+
+## Follow-up on live gestures and speech
+
+The review branch now dispatches gesture events against the current assignment, lockout, and confirmation state. Tracking loss clears the pointer. Default swipe and hold actions are available while a personalized mapping loads.
+
+A Chromium check signed in to the seeded worker page and fed synthetic hand landmarks into its normal frame callback. A pinch clicked a visible button exactly once. A rightward swipe advanced the loaded assignment to step 2 after the API authorized the action and persisted the step. This exercises the path after camera detection.
+
+Voice capture preserves sample timing across audio blocks and reconnects the decoder when the selected language changes. Vosk finalizes each utterance at its endpoint. The command matcher requires word-level evidence for each part of a fuzzy phrase. The workstation prompts for a repeat on low confidence.
+
+With the small English and Hindi models, seven command recordings in the investigation set mapped to their intended actions. The three remaining recordings produced no mapped command. In particular, “open production quality” previously matched a right-click and now stays unrecognized. The recordings do not cover room noise, microphone placement, or individual accents.

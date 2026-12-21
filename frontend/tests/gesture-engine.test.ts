@@ -434,6 +434,12 @@ test('calibration roundtrip carries adaptive smoothing settings', () => {
 
 console.log('\n— pinch click / select / drag —');
 
+test('an empty worker mapping still supports selecting an element by holding a pinch', () => {
+  const engine = newEngine({});
+  const events = feed(engine, HANDS.pinch, 1000, 24);
+  assert(events.some(e => e.type === 'action' && e.action === 'select_item'), 'hold emits a browser selection');
+});
+
 test('quick pinch tap = left_click', () => {
   const engine = newEngine();
   feed(engine, HANDS.pointing, 1000, 4); // establish pointer (stable)

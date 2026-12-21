@@ -83,28 +83,23 @@ class AmapPcmSender extends AudioWorkletProcessor {
     this.targetRate = ${TARGET_SAMPLE_RATE};
     this.buf = new Float32Array(${FRAME_SAMPLES});
     this.idx = 0;
+    this.phase = 0;
+    this.previous = 0;
   }
   process(inputs) {
     const input = inputs[0];
-    if (!input || !input[0]) return true;
+    if (!input || !input[0]?.length) return true;
     const ch = input[0];
-    let samples = ch;
     const ratio = this.sourceRate / this.targetRate;
-    if (Math.abs(ratio - 1) > 0.001) {
-      const outLen = Math.max(1, Math.floor(ch.length / ratio));
-      const out = new Float32Array(outLen);
-      for (let i = 0; i < outLen; i++) {
-        const srcPos = i * ratio;
-        const i0 = Math.floor(srcPos);
-        const frac = srcPos - i0;
-        const s0 = ch[i0] || 0;
-        const s1 = i0 + 1 < ch.length ? ch[i0 + 1] : s0;
-        out[i] = s0 + (s1 - s0) * frac;
-      }
-      samples = out;
-    }
-    for (let i = 0; i < samples.length; i++) {
-      this.buf[this.idx++] = samples[i];
+    // Carry fractional position across worklet blocks. A negative position
+    // interpolates between the last sample of one block and the next.
+    while (this.phase <= ch.length - 1) {
+      const i = Math.floor(this.phase);
+      const fraction = this.phase - i;
+      const left = i < 0 ? this.previous : ch[i];
+      const right = ch[i + 1] ?? left;
+      this.buf[this.idx++] = left + fraction * (right - left);
+      this.phase += ratio;
       if (this.idx === this.buf.length) {
         const pcm16 = new Int16Array(this.buf.length);
         for (let j = 0; j < this.buf.length; j++) {
@@ -115,6 +110,8 @@ class AmapPcmSender extends AudioWorkletProcessor {
         this.idx = 0;
       }
     }
+    this.phase -= ch.length;
+    this.previous = ch[ch.length - 1];
     return true;
   }
 }
@@ -148,7 +145,6 @@ export function useVoiceStream({
 
   useEffect(() => {
     callbacksRef.current = { onFinal, onError, onStateChange };
-    languageRef.current = language;
   }, [language, onFinal, onError, onStateChange]);
 
   const updateState = useCallback((next: VoiceStreamState) => {
@@ -329,6 +325,16 @@ export function useVoiceStream({
       }, delay);
     };
   }, [teardownSocket, updateState]);
+
+  useEffect(() => {
+    if (languageRef.current === language) return;
+    languageRef.current = language;
+    setPartialText('');
+    if (activeRef.current && (wsRef.current || reconnectTimerRef.current)) {
+      teardownSocket();
+      connectSocket();
+    }
+  }, [language, connectSocket, teardownSocket]);
 
   const activate = useCallback(async () => {
     if (activeRef.current) return;

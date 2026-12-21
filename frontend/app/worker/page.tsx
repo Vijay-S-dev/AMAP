@@ -411,18 +411,19 @@ export default function WorkerPage() {
   // Gesture engine frame + event handling
   // -------------------------------------------------------------------------
 
-  const handleRawHandFrame = useCallback(
-    (hands: { x: number; y: number; z?: number }[][], labels: string[]) => {
-      const engine = engineRef.current;
-      if (!engine) return;
-      if (modality !== 'gesture' && modality !== 'multimodal') return;
-      const events = engine.processFrame(hands, labels, Date.now());
-      if (events.length) processEngineEvents(events);
-    },
-    [modality] // eslint-disable-line react-hooks/exhaustive-deps
-  );
+  const handleRawHandFrame = (hands: { x: number; y: number; z?: number }[][], labels: string[]) => {
+    const engine = engineRef.current;
+    if (!engine) return;
+    if (modality !== 'gesture' && modality !== 'multimodal') return;
+    const events = engine.processFrame(hands, labels, Date.now());
+    if (events.length) processEngineEvents(events);
+    if (!hands.length) {
+      setCursorPosition(null);
+      engineGestureRef.current = null;
+    }
+  };
 
-  const processEngineEvents = useCallback((events: EngineEvent[]) => {
+  const processEngineEvents = (events: EngineEvent[]) => {
     for (const evt of events) {
       switch (evt.type) {
         case 'pointer':
@@ -455,8 +456,7 @@ export default function WorkerPage() {
           break;
       }
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  };
 
   /** Gesture-dispatched action -> shared action resolver (same path as voice). */
   const handleEngineAction = (
@@ -486,7 +486,7 @@ export default function WorkerPage() {
       }
     }
 
-    executeResolvedAction(action, 'gesture-engine', { position, context, displayCommand: gesture });
+    void handleActionTriggered(action, 'gesture-engine', { position, context, displayCommand: gesture });
   };
 
   const handleEngineScroll = (

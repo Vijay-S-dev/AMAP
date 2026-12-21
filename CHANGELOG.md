@@ -11,6 +11,11 @@ under Unreleased).
 
 ## [Unreleased]
 
+### Fixed
+
+- Gesture controls use the current assignment and reset tracking when the hand leaves the frame.
+- Voice input switches language models during a session, preserves microphone sample timing, and asks for a repeat on low-confidence commands.
+
 ### Added
 
 - Added a reviewer guide and a code review with verification results. Moved the two engineering reports into `docs/reports/` and removed redundant directory placeholders.

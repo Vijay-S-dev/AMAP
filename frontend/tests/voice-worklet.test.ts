@@ -124,9 +124,6 @@ test('48 kHz input is resampled to 16 kHz (3:1)', () => {
   const processor: any = buildWorklet(48000);
   const frames: ArrayBuffer[] = [];
   processor.port = { postMessage: (data: ArrayBuffer) => frames.push(data) };
-  // A 440 Hz sine at 48 kHz: each 128-sample quantum resamples to
-  // floor(128/3) = 42 output samples. 13 quanta -> 546 samples -> one full
-  // 512-sample frame is posted (34 samples carry over).
   const quantum = new Float32Array(128);
   for (let i = 0; i < 128; i++) quantum[i] = Math.sin((2 * Math.PI * 440 * i) / 48000);
   for (let i = 0; i < 13; i++) processor.process([[quantum]]);
@@ -136,6 +133,18 @@ test('48 kHz input is resampled to 16 kHz (3:1)', () => {
   const view = new Int16Array(frames[0]);
   const max = Math.max(...Array.from(view).map(Math.abs));
   assert(max > 10000, `resampled sine retains amplitude (max |sample| = ${max})`);
+});
+
+test('resampling preserves the audio clock across render blocks', () => {
+  for (const rate of [44100, 48000]) {
+    const processor = buildWorklet(rate);
+    let frames = 0;
+    processor.port = { postMessage: () => { frames++; } };
+    const block = new Float32Array(128);
+    for (let i = 0; i < 1500; i++) processor.process([[block]]);
+    const expected = 1500 * block.length * 16000 / rate;
+    assert(Math.abs(frames * 512 + processor.idx - expected) <= 1, 'sample count at ' + rate);
+  }
 });
 
 test('silence produces all-zero PCM frames', () => {

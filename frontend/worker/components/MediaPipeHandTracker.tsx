@@ -720,6 +720,7 @@ export function MediaPipeHandTracker({
               safeSetPipelineStatus('SEARCHING_FOR_HAND');
 
               const cb = callbacksRef.current;
+              cb.onHandFrame?.([], []);
               if (cb.onHandPresenceChange) cb.onHandPresenceChange(false);
               if (cb.onGestureDetected) cb.onGestureDetected('NONE', 0.0);
             } else {

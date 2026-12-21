@@ -408,7 +408,7 @@ class VoiceStreamSession:
         self._validate_pcm(pcm_chunk)
         endpointed = self._recognizer.AcceptWaveform(pcm_chunk)
         if endpointed:
-            return self._final_event()
+            return self._final_event(self._recognizer.Result())
         partial = self._partial_event()
         self._last_voice_at = time.perf_counter()
         return partial
@@ -423,8 +423,8 @@ class VoiceStreamSession:
         # Partials carry NO command payload: display-only by contract.
         return {"type": "partial", "text": text}
 
-    def _final_event(self) -> Dict[str, Any]:
-        raw = json.loads(self._recognizer.FinalResult())
+    def _final_event(self, result: str) -> Dict[str, Any]:
+        raw = json.loads(result)
         words: List[Dict[str, Any]] = raw.get("result") or []
         transcript = (raw.get("text") or "").strip()
         confidence = 0.0
@@ -452,8 +452,7 @@ class VoiceStreamSession:
         result is a final transcript and follows the same safety path.
         """
         try:
-            self._recognizer.AcceptWaveform(b"")
-            event = self._final_event()
+            event = self._final_event(self._recognizer.FinalResult())
             return event if event.get("transcript") else None
         except Exception:  # noqa: BLE001
             return None

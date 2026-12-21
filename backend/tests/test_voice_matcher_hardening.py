@@ -78,6 +78,8 @@ def test_window_score_rejects_unrelated_tokens():
         ("can you scroll up a bit", "scroll_up"),
         # Transliterated Hindi phrases
         ("agla kadam", "next_step"),
+        ("मुझे मदद चाहिए", "request_assistance"),
+        ("रोको", "emergency_stop"),
         ("evidence dikhao", "show_evidence"),
         # Longest phrase wins: "continue work" is resume, not next_step
         ("continue work", "resume_session"),
@@ -184,3 +186,8 @@ def test_process_command_unmatched_is_reported():
     result = VoiceService().process_command(_payload("the weather is nice today"))
     assert result.matched_command is None
     assert result.validation_status == "unmatched"
+
+
+@pytest.mark.parametrize("transcript", ["she came back yesterday", "the next train arrives soon", "open production quality"])
+def test_conversational_single_word_is_not_a_command(service, transcript):
+    assert service.match_command(transcript)[1] is None

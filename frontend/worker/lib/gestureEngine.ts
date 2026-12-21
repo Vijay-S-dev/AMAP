@@ -92,6 +92,16 @@ export interface EngineCalibration {
   swipeMinVelocity: number;
 }
 
+// Used while the worker mapping is loading or unavailable.
+const DEFAULT_GESTURE_ACTIONS: Record<string, string> = {
+  pinch_hold: 'select_item',
+  fist: 'emergency_stop',
+  swipe_right: 'next_step',
+  swipe_left: 'previous_step',
+  swipe_up: 'scroll_up',
+  swipe_down: 'scroll_down',
+};
+
 export const DEFAULT_ENGINE_CALIBRATION: EngineCalibration = {
   dwellTimeMs: 500,
   clickDebounceMs: 700,
@@ -902,7 +912,7 @@ export class WorkerGestureEngine {
   private resolveAction(gestureKey: string, fallbackAction: string | null): string {
     const mapped = this.gestureActionMap[gestureKey];
     if (mapped) return mapped;
-    return fallbackAction || gestureKey;
+    return fallbackAction || DEFAULT_GESTURE_ACTIONS[gestureKey] || gestureKey;
   }
 
   private emitTwoFingerScroll(pointer: PointerPosition, tsMs: number): EngineEvent[] {

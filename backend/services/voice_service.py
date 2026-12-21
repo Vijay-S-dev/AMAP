@@ -126,6 +126,8 @@ VOICE_COMMAND_VOCABULARY: Dict[str, Dict[str, Any]] = {
             "assistance",
             "need help",
             "request help",
+            "request assistance",
+            "मुझे मदद चाहिए",
             "i need help",
             "support",
             "supervisor",
@@ -149,6 +151,7 @@ VOICE_COMMAND_VOCABULARY: Dict[str, Dict[str, Any]] = {
             "parada de emergencia",
             "आपातकाल",
             "रोकें",
+            "रोको",
             "रुको",
             "roko",
             "ruko",
@@ -334,11 +337,6 @@ def normalize_voice_text(text: str) -> str:
     return " ".join(cleaned.split())
 
 
-def compute_string_similarity(s1: str, s2: str) -> float:
-    """Compute string similarity ratio [0.0, 1.0]."""
-    return difflib.SequenceMatcher(None, s1, s2).ratio()
-
-
 # ---------------------------------------------------------------------------
 # Speech-noise-tolerant command matching helpers.
 #
@@ -377,29 +375,18 @@ def _token_similarity(a: str, b: str) -> float:
 
 
 def _token_window_score(transcript_tokens: List[str], phrase_tokens: List[str]) -> float:
-    """Best mean per-phrase-token similarity over sliding windows.
-
-    A phrase scores well when EACH of its tokens is recognized (possibly
-    misspelled) inside a short span of the transcript — i.e. the command was
-    spoken as a contiguous chunk, possibly surrounded by other words. When
-    the transcript is shorter than the phrase, each phrase token is matched
-    against the whole transcript instead (degenerate window)."""
-    if not phrase_tokens or not transcript_tokens:
-        return 0.0
+    """Score a contiguous phrase, requiring evidence for each word in order."""
     n = len(phrase_tokens)
-    if len(transcript_tokens) <= n:
-        return sum(
-            max(_token_similarity(pt, tt) for tt in transcript_tokens)
-            for pt in phrase_tokens
-        ) / n
+    if not n or len(transcript_tokens) < n:
+        return 0.0
     best = 0.0
     for start in range(len(transcript_tokens) - n + 1):
-        window = transcript_tokens[start : start + n]
-        score = sum(
-            max(_token_similarity(pt, wt) for wt in window) for pt in phrase_tokens
-        ) / n
-        if score > best:
-            best = score
+        scores = [
+            _token_similarity(word, transcript_tokens[start + offset])
+            for offset, word in enumerate(phrase_tokens)
+        ]
+        if min(scores) >= 0.60:
+            best = max(best, sum(scores) / n)
     return round(best, 4)
 
 
@@ -416,7 +403,6 @@ class VoiceService:
           2. Word-boundary containment of the phrase in the transcript.
           3. Token-window fuzzy: every phrase token recognized (possibly
              misspelled by the ASR) inside a short contiguous span.
-          4. Whole-string fuzzy similarity (legacy path).
 
         Fuzzy thresholds are STRICTER for safety-critical commands
         (cancel / emergency stop / finish assignment) so noisy speech
@@ -451,13 +437,11 @@ class VoiceService:
                 p_tokens = p_norm.split()
                 score = 0.0
 
-                # Safety rule 1: a single-word SAFETY-CRITICAL command
-                # ("cancel", "emergency", "halt", ...) only matches when it is
-                # the entire utterance. These are common English words; letting
-                # them fire as substrings of longer speech ("emergency room")
-                # would produce unsafe false triggers even with the
-                # confirmation gate. Multi-word critical phrases
-                # ("emergency stop") still allow containment.
+                # A standalone command word such as "back" also occurs in
+                # ordinary conversation. Match it only as the whole request
+                # after stripping polite framing and hesitation words.
+                if len(p_tokens) == 1 and len(tokens) > 1:
+                    continue
                 if critical and len(p_tokens) == 1 and cleaned != p_norm:
                     continue
 
@@ -476,11 +460,8 @@ class VoiceService:
                 elif re.search(r"\b" + re.escape(p_norm) + r"\b", cleaned):
                     score = 0.92
                 elif fuzzy_eligible:
-                    # 3 + 4. Fuzzy paths (token-window, then whole-string)
-                    fuzzy = max(
-                        _token_window_score(tokens, p_tokens),
-                        compute_string_similarity(cleaned, p_norm),
-                    )
+                    # Approximate phrase match with ordered word evidence.
+                    fuzzy = _token_window_score(tokens, p_tokens)
                     threshold = 0.88 if critical else 0.75
                     if fuzzy >= threshold:
                         score = round(fuzzy, 4)

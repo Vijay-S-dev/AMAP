@@ -331,7 +331,8 @@ export function MultimodalHUD({
       setVoiceLatencyMs(Math.round(performance.now() - startedAt));
 
       // Unmatched commands: give feedback to worker, do not proceed
-      if (!command || !command.action_mapping) {
+      if (!command?.action_mapping || command.validation_status !== 'valid') {
+        lastPerceivedVoiceRef.current = null;
         setActiveVoiceCommand('standby');
         const unmatchedMessage = command?.message || 'Command not recognized. Please try again.';
         setMicErrorMessage(unmatchedMessage);
@@ -339,6 +340,7 @@ export function MultimodalHUD({
         return;
       }
 
+      setMicErrorMessage('');
       const action = command.action_mapping;
       const displayCmd = command.matched_command || action;
       setActiveVoiceCommand(displayCmd);
@@ -414,10 +416,9 @@ export function MultimodalHUD({
         client_context: { source: 'multimodal-hud', modality, language },
       });
 
-      // Combine confirmation requirements: fusion, voice service, and low_confidence
+      // Combine confirmation requirements: fusion and voice service
       const needsConfirmation = fusedResult.requires_confirmation ||
-        command.requires_confirmation ||
-        command.validation_status === 'low_confidence';
+        command.requires_confirmation;
       if (needsConfirmation) {
         fusedResult.requires_confirmation = true;
         fusedResult.requiresConfirmation = true;
@@ -448,7 +449,7 @@ export function MultimodalHUD({
       ERROR: 'MIC_ERROR',
     };
     setMicState(stateMap[next]);
-    if (next === 'READY' || next === 'LISTENING') setMicErrorMessage('');
+    if (next === 'REQUESTING_MIC') setMicErrorMessage('');
   }, []);
 
   const voice = useVoiceStream({

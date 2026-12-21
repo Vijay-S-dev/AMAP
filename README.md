@@ -19,6 +19,12 @@ docker compose ps
 
 Open the [workstation](http://localhost:3000) and sign in with a [seeded demo account](database/seed/README.md). The worker, supervisor, and administrator portals are available at `/worker`, `/organization`, and `/admin` respectively. Explore the [interactive API documentation](http://localhost:8000/docs). Run `docker compose down` to stop the demo and retain its database volume.
 
+## Try hands-free controls
+
+Sign in as a worker and open an assigned workflow. In Gesture Only mode, point your index finger until the virtual pointer rests on a button. Briefly pinch and release to click. With the default mapping, a quick rightward swipe while pointing advances to the next step. The status message reports whether the backend saved the change. A worker’s personalized mapping can change these actions.
+
+In Voice Only mode, select English or Hindi, allow microphone access, and wait for the listening indicator. Say “next step” or “अगला कदम”, then pause. The live caption shows an interim transcription. The workstation acts on the final command and requests a repeat when confidence is low.
+
 ## Repository guide
 
 | Directory | Responsibility |
