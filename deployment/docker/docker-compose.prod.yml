@@ -17,7 +17,7 @@ services:
     networks:
       - amap-internal
 
-  # Applies database/migrations 001..052 then the seed (idempotent).
+  # Applies outstanding migrations. Production never provisions demo identities.
   # The consolidated database/schema/schema.sql snapshot (001-040) is NOT
   # used: it predates migrations 041-052.
   migrate:
@@ -32,29 +32,13 @@ services:
       - /bin/sh
       - -c
       - |
-        python /app/scripts/migrate.py &&
-        python /app/scripts/seed.py
+        exec python /app/scripts/migrate.py
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER:-amap_user}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-amap}
     depends_on:
       postgres:
         condition: service_healthy
     restart: "no"
-    networks:
-      - amap-internal
-
-  redis:
-    image: redis:7-alpine
-    container_name: amap-prod-redis
-    restart: always
-    command: redis-server --appendonly yes --requirepass "${REDIS_PASSWORD:-amap_redis_secure_pass}"
-    volumes:
-      - amap_prod_redis_data:/data
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
     networks:
       - amap-internal
 
@@ -70,15 +54,13 @@ services:
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER:-amap_user}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-amap}
       JWT_SECRET_KEY: ${JWT_SECRET_KEY}
-      REDIS_URL: redis://:${REDIS_PASSWORD:-amap_redis_secure_pass}@redis:6379/0
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:?Set the public HTTPS origin}
       ENVIRONMENT: production
     # Vosk speech-recognition models are baked into the backend image at
     # build time (deterministic, checksum-verified — see Dockerfile.backend
     # stage `vosk-models`). No model downloads at startup, no extra service.
     depends_on:
       postgres:
-        condition: service_healthy
-      redis:
         condition: service_healthy
       migrate:
         condition: service_completed_successfully
@@ -89,10 +71,12 @@ services:
     build:
       context: ../..
       dockerfile: deployment/docker/Dockerfile.frontend
+      args:
+        NEXT_PUBLIC_API_BASE_URL: /api/v1
     container_name: amap-prod-frontend
     restart: always
     environment:
-      NEXT_PUBLIC_API_URL: http://nginx/api/v1
+      NODE_ENV: production
     depends_on:
       - backend
     networks:
@@ -115,7 +99,6 @@ services:
 
 volumes:
   amap_prod_postgres_data:
-  amap_prod_redis_data:
 
 networks:
   amap-internal:

@@ -677,8 +677,11 @@ class ApiClient {
     return await this.request<any[]>('/supervisor/emergency-events');
   }
 
-  async getSupervisorAnalytics(): Promise<any> {
-    return await this.request('/supervisor/analytics');
+  async getSupervisorAnalytics(startDate = '', endDate = ''): Promise<any> {
+    const query = new URLSearchParams();
+    if (startDate) query.set('start_date', startDate);
+    if (endDate) query.set('end_date', endDate);
+    return await this.request('/supervisor/analytics?' + query.toString());
   }
 
   async getSupervisorAudit(limit: number = 50): Promise<any[]> {

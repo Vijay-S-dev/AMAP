@@ -234,11 +234,11 @@ class OrganizationDashboardKPIs(AMAPBaseModel):
     pending_tasks_count: int
     open_assistance_requests_count: int
     emergency_events_count: int
-    current_line_utilization_percent: float
+    current_line_utilization_percent: float | None
     datasets_count: int = 0
     workflow_definitions_count: int = 0
     task_definitions_count: int = 0
-    completion_rate_percent: float = 0.0
+    completion_rate_percent: float | None = None
     recent_activity: List[Dict[str, Any]] = Field(default_factory=list)
 
 
@@ -248,10 +248,10 @@ class OrganizationAnalyticsSummary(AMAPBaseModel):
     active_workers: int
     tasks_completed_count: int
     tasks_in_progress_count: int
-    average_task_duration_minutes: float
-    workflow_completion_rate: float
+    average_task_duration_minutes: Optional[float]
+    workflow_completion_rate: Optional[float]
     total_assistance_requests: int
-    average_resolution_time_minutes: float
+    average_resolution_time_minutes: Optional[float]
     emergency_stops_count: int
     gesture_ready_workers_count: int
     voice_ready_workers_count: int

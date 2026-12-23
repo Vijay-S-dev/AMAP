@@ -10,7 +10,7 @@ from uuid import UUID
 
 from psycopg.rows import dict_row
 
-from app.database import get_db_connection
+from app.database import repository_connection
 
 
 class WorkflowStepsRepository:
@@ -21,7 +21,7 @@ class WorkflowStepsRepository:
         workflow_step_id: UUID,
     ) -> dict[str, Any] | None:
         """Return a workflow step by ID, or None if it does not exist."""
-        with get_db_connection() as connection:
+        with repository_connection() as connection:
             with connection.cursor(row_factory=dict_row) as cursor:
                 cursor.execute(
                     """
@@ -50,7 +50,7 @@ class WorkflowStepsRepository:
         step_order: int,
     ) -> dict[str, Any] | None:
         """Return a workflow step by workflow ID and step order."""
-        with get_db_connection() as connection:
+        with repository_connection() as connection:
             with connection.cursor(row_factory=dict_row) as cursor:
                 cursor.execute(
                     """
@@ -79,7 +79,7 @@ class WorkflowStepsRepository:
         workflow_id: UUID,
     ) -> list[dict[str, Any]]:
         """Return all workflow steps for a workflow."""
-        with get_db_connection() as connection:
+        with repository_connection() as connection:
             with connection.cursor(row_factory=dict_row) as cursor:
                 cursor.execute(
                     """
@@ -105,7 +105,7 @@ class WorkflowStepsRepository:
 
     def list_all(self) -> list[dict[str, Any]]:
         """Return all workflow steps."""
-        with get_db_connection() as connection:
+        with repository_connection() as connection:
             with connection.cursor(row_factory=dict_row) as cursor:
                 cursor.execute(
                     """
@@ -139,7 +139,7 @@ class WorkflowStepsRepository:
         required_intent: str | None = None,
     ) -> dict[str, Any]:
         """Create and return a workflow step."""
-        with get_db_connection() as connection:
+        with repository_connection() as connection:
             with connection.cursor(row_factory=dict_row) as cursor:
                 cursor.execute(
                     """
@@ -180,7 +180,6 @@ class WorkflowStepsRepository:
                 )
 
                 workflow_step = cursor.fetchone()
-                connection.commit()
 
                 return workflow_step
 
@@ -196,7 +195,7 @@ class WorkflowStepsRepository:
         required_intent: str | None = None,
     ) -> dict[str, Any] | None:
         """Update and return a workflow step, or None if it does not exist."""
-        with get_db_connection() as connection:
+        with repository_connection() as connection:
             with connection.cursor(row_factory=dict_row) as cursor:
                 cursor.execute(
                     """
@@ -237,7 +236,6 @@ class WorkflowStepsRepository:
                 )
 
                 workflow_step = cursor.fetchone()
-                connection.commit()
 
                 return workflow_step
 
@@ -246,7 +244,7 @@ class WorkflowStepsRepository:
         workflow_step_id: UUID,
     ) -> bool:
         """Delete a workflow step and return whether it was deleted."""
-        with get_db_connection() as connection:
+        with repository_connection() as connection:
             with connection.cursor() as cursor:
                 cursor.execute(
                     """
@@ -257,6 +255,5 @@ class WorkflowStepsRepository:
                 )
 
                 deleted = cursor.rowcount == 1
-                connection.commit()
 
                 return deleted

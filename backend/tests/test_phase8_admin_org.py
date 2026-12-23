@@ -21,16 +21,13 @@ from starlette.testclient import TestClient
 
 from app.config import get_settings
 from app.main import app
+from scripts.ci_e2e import PASSWORD as DEFAULT_PASSWORD
+from utils.security import hash_password
 
 ORG = "9a61e05d-7a32-4112-9c17-1833d7b42f65"
 ALEX = "d0000000-0000-0000-0000-000000000001"
 JORDAN = "d0000000-0000-0000-0000-000000000002"
 JORDAN_USER = "c0000000-0000-0000-0000-000000000004"  # jordan.worker@amap.com
-DEFAULT_PASSWORD = "SecurePassword123!"
-VERIFIED_HASH = (
-    "pbkdf2_sha256$600000$bc5ab92aba13d70295b07ec1b9619ccc$"
-    "10df13a62e551e5879a3d5829abbd57ba89f49d25c78d936f2a426309971e3d9"
-)
 
 
 @pytest.fixture()
@@ -141,7 +138,7 @@ def test_org_audit_empty_trail_is_empty_not_fabricated(client):
     _pg(
         "INSERT INTO users (id, organization_id, email, full_name, password_hash, status) "
         "VALUES (%s, %s, %s, 'Audit Admin', %s, 'active')",
-        (user_id, org_id, email, VERIFIED_HASH),
+        (user_id, org_id, email, hash_password(DEFAULT_PASSWORD)),
     )
     role_id = _pg("SELECT id FROM roles WHERE name = 'admin'")[0][0]
     _pg("INSERT INTO user_roles (user_id, role_id) VALUES (%s, %s)", (user_id, role_id))
@@ -414,7 +411,7 @@ def test_analytics_values_match_sql_truth(client):
     completed, in_prog, durations = _pg(
         """
         SELECT COUNT(*) FILTER (WHERE a.status = 'completed'),
-               COUNT(*) FILTER (WHERE a.status IN ('in_progress', 'assigned', 'paused')),
+               COUNT(*) FILTER (WHERE a.status = 'in_progress'),
                COALESCE(
                    array_agg(
                        (EXTRACT(EPOCH FROM (a.completed_at - a.started_at)) / 60.0)
@@ -440,9 +437,7 @@ def test_analytics_values_match_sql_truth(client):
         (ORG,),
     )[0]
     emerg = _pg(
-        "SELECT COUNT(*) FROM assistance_requests WHERE organization_id = %s "
-        "AND (priority = 'urgent' OR LOWER(COALESCE(reason,'')) LIKE '%%emergency%%') "
-        "AND status IN ('open','acknowledged','in_progress')",
+        "SELECT COUNT(*) FROM execution_events WHERE organization_id = %s AND event_type = 'emergency_stop'",
         (ORG,),
     )[0][0]
 
@@ -456,11 +451,11 @@ def test_analytics_values_match_sql_truth(client):
         expected_dur = round(sum(durations) / len(durations), 1)
         assert abs(a["average_task_duration_minutes"] - expected_dur) < 0.11
     else:
-        assert a["average_task_duration_minutes"] == 0.0
+        assert a["average_task_duration_minutes"] is None
     if assist_resolved:
         assert a["average_resolution_time_minutes"] >= 0.0
     else:
-        assert a["average_resolution_time_minutes"] == 0.0
+        assert a["average_resolution_time_minutes"] is None
     # the old hardcoded constants must not appear unless they equal real truth
     assert not (completed == 19 and in_prog == 3 and a["total_assistance_requests"] == 6
                 and a["workflow_completion_rate"] == 94.5
@@ -526,9 +521,17 @@ def test_organization_dashboard_kpis_include_data_and_activity(client):
     assert d["workflow_definitions_count"] == workflows
     assert d["task_definitions_count"] == tasks
 
-    completed = d["completed_tasks_count"]
-    total_assign = completed + d["active_tasks_count"] + d["pending_tasks_count"]
-    expected_rate = round((completed / total_assign) * 100.0, 1) if total_assign else 0.0
+    total_assign, completed, in_progress, pending = _pg(
+        """SELECT count(*), count(*) FILTER (WHERE a.status='completed'),
+                  count(*) FILTER (WHERE a.status='in_progress'),
+                  count(*) FILTER (WHERE a.status='assigned')
+             FROM worker_task_assignments a JOIN tasks t ON t.id=a.task_id
+            WHERE t.organization_id=%s""", (ORG,),
+    )[0]
+    assert (d["completed_tasks_count"], d["active_tasks_count"], d["pending_tasks_count"]) == (
+        completed, in_progress, pending
+    )
+    expected_rate = round(100 * completed / total_assign, 1) if total_assign else None
     assert d["completion_rate_percent"] == expected_rate
 
     assert isinstance(d["recent_activity"], list) and d["recent_activity"]

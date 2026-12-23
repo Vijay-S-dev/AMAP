@@ -40,7 +40,10 @@ def run_migrations(db_url: Optional[str] = None, dry_run: bool = False) -> bool:
         print("\nDry-run complete. All migration files parsed successfully.")
         return True
 
-    connection_url = db_url or os.getenv("DATABASE_URL", "postgresql://amap_user:change_me@localhost:5432/amap")
+    connection_url = db_url or os.getenv("DATABASE_URL")
+    if not connection_url:
+        print("Set DATABASE_URL or supply --db-url before applying migrations.")
+        return False
     print(f"\nConnecting to database...")
 
     try:
@@ -85,7 +88,7 @@ def main() -> None:
     parser.add_argument("--dry-run", action="store_true", help="List migrations without executing on database")
     args = parser.parse_args()
 
-    run_migrations(db_url=args.db_url, dry_run=args.dry_run)
+    raise SystemExit(0 if run_migrations(db_url=args.db_url, dry_run=args.dry_run) else 1)
 
 
 if __name__ == "__main__":

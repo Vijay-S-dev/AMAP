@@ -86,14 +86,15 @@ class AssistanceResolvePayload(StrictInputModel):
 
 class SupervisorAnalytics(AMAPBaseModel):
     """Operational support and performance analytics for supervisor organization."""
+    tasks_pending_count: int = 0
     tasks_assigned_count: int = 0
     tasks_completed_count: int = 0
     tasks_in_progress_count: int = 0
-    average_task_duration_minutes: float = 0.0
-    workflow_completion_rate: float = 0.0
+    average_task_duration_minutes: Optional[float] = None
+    workflow_completion_rate: Optional[float] = None
     total_assistance_requests: int = 0
     resolved_assistance_requests: int = 0
-    average_resolution_time_minutes: float = 0.0
+    average_resolution_time_minutes: Optional[float] = None
     emergency_stops_count: int = 0
 
 

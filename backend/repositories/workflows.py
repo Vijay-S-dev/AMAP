@@ -10,7 +10,7 @@ from uuid import UUID
 
 from psycopg.rows import dict_row
 
-from app.database import get_db_connection
+from app.database import repository_connection
 
 
 class WorkflowsRepository:
@@ -21,7 +21,7 @@ class WorkflowsRepository:
         workflow_id: UUID,
     ) -> dict[str, Any] | None:
         """Return a workflow by ID, or None if it does not exist."""
-        with get_db_connection() as connection:
+        with repository_connection() as connection:
             with connection.cursor(row_factory=dict_row) as cursor:
                 cursor.execute(
                     """
@@ -49,7 +49,7 @@ class WorkflowsRepository:
         name: str,
     ) -> dict[str, Any] | None:
         """Return a workflow by organization and name."""
-        with get_db_connection() as connection:
+        with repository_connection() as connection:
             with connection.cursor(row_factory=dict_row) as cursor:
                 cursor.execute(
                     """
@@ -77,7 +77,7 @@ class WorkflowsRepository:
         organization_id: UUID,
     ) -> list[dict[str, Any]]:
         """Return all workflows for an organization."""
-        with get_db_connection() as connection:
+        with repository_connection() as connection:
             with connection.cursor(row_factory=dict_row) as cursor:
                 cursor.execute(
                     """
@@ -102,7 +102,7 @@ class WorkflowsRepository:
 
     def list_all(self) -> list[dict[str, Any]]:
         """Return all workflows."""
-        with get_db_connection() as connection:
+        with repository_connection() as connection:
             with connection.cursor(row_factory=dict_row) as cursor:
                 cursor.execute(
                     """
@@ -134,7 +134,7 @@ class WorkflowsRepository:
         estimated_duration_minutes: float = 15.0,
     ) -> dict[str, Any]:
         """Create and return a workflow."""
-        with get_db_connection() as connection:
+        with repository_connection() as connection:
             with connection.cursor(row_factory=dict_row) as cursor:
                 cursor.execute(
                     """
@@ -172,7 +172,6 @@ class WorkflowsRepository:
                 )
 
                 workflow = cursor.fetchone()
-                connection.commit()
 
                 return workflow
 
@@ -192,7 +191,7 @@ class WorkflowsRepository:
         ``version``/``estimated_duration_minutes`` keep their current value
         when ``None`` is passed.
         """
-        with get_db_connection() as connection:
+        with repository_connection() as connection:
             with connection.cursor(row_factory=dict_row) as cursor:
                 cursor.execute(
                     """
@@ -230,7 +229,6 @@ class WorkflowsRepository:
                 )
 
                 workflow = cursor.fetchone()
-                connection.commit()
 
                 return workflow
 
@@ -239,7 +237,7 @@ class WorkflowsRepository:
         workflow_id: UUID,
     ) -> bool:
         """Delete a workflow and return whether it was deleted."""
-        with get_db_connection() as connection:
+        with repository_connection() as connection:
             with connection.cursor() as cursor:
                 cursor.execute(
                     """
@@ -250,6 +248,5 @@ class WorkflowsRepository:
                 )
 
                 deleted = cursor.rowcount == 1
-                connection.commit()
 
                 return deleted

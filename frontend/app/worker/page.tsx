@@ -603,6 +603,10 @@ export default function WorkerPage() {
       return;
     }
 
+    if (!(workflowAssignmentIdRef.current || workflowAssignmentId)) {
+      setExecutionError('Cannot save progress without a workflow assignment. Refresh and retry.');
+      return;
+    }
     const nextIdx = currentStepIndex + 1;
     isExecutingRef.current = true;
     setIsExecuting(true);
@@ -628,7 +632,7 @@ export default function WorkerPage() {
 
       // Step 2: Persist Step Execution to Database
       const nextWfaId = workflowAssignmentIdRef.current || workflowAssignmentId;
-      if (nextWfaId) {
+      if (nextWfaId && !completedStepIds.has(currentStep.id)) {
         setStatusMessage(`Saving Step ${currentStep.stepNumber} completion to backend...`);
         await api.recordStepExecution(nextWfaId, currentStep.id, {
           status: 'completed',
@@ -707,25 +711,25 @@ export default function WorkerPage() {
     setIsExecuting(true);
     setExecutionError(null);
     try {
-      // 1. Persist the step completion
-      const completeWfaId = workflowAssignmentIdRef.current || workflowAssignmentId;
-      if (completeWfaId) {
-        await api.recordStepExecution(completeWfaId, currentStep.id, {
-          status: 'completed',
-          execution_data: {
-            step_number: currentStep.stepNumber,
-            title: currentStep.title,
-            parts_installed: installedParts[currentStep.id] ? [installedParts[currentStep.id]] : [],
-            completed_via: 'complete_step',
-          },
-        });
-      }
-      // 2. Audit through the action gateway
-      await api.executeAction({
+      const assignmentId = workflowAssignmentIdRef.current || workflowAssignmentId;
+      if (!assignmentId) throw new Error('A workflow assignment is required to save progress.');
+      const authorization = await api.executeAction({
         action_name: 'complete_step',
         workflow_step_id: currentStep.id,
         task_id: task.id,
         work_session_id: session?.id || null,
+      });
+      if (!authorization?.success) {
+        throw new Error(authorization?.feedback_message || 'Step completion was rejected.');
+      }
+      await api.recordStepExecution(assignmentId, currentStep.id, {
+        status: 'completed',
+        execution_data: {
+          step_number: currentStep.stepNumber,
+          title: currentStep.title,
+          parts_installed: installedParts[currentStep.id] ? [installedParts[currentStep.id]] : [],
+          completed_via: 'complete_step',
+        },
       });
       setCompletedStepIds((prev) => new Set(prev).add(currentStep.id));
       const msg = `✅ Step ${currentStep.stepNumber} marked completed and saved to PostgreSQL.`;

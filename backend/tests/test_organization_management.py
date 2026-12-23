@@ -167,6 +167,10 @@ def mock_service() -> OrganizationManagementService:
     service.workflow_steps_repo.list_by_workflow_id.side_effect = (
         lambda workflow_id: workflow_steps_store.get(workflow_id, [])
     )
+    service.workers_repo.directory_counts.return_value = {
+        "total": 0, "active": 0, "ready": 0, "working": 0,
+        "gesture": 0, "voice": 0, "multi": 0, "training": 0,
+    }
     return service
 
 

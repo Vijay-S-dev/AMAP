@@ -6,6 +6,9 @@ supervisor/worker rosters and invitations, workflow definitions, aggregate opera
 status, emergency oversight, and immutable audit logging.
 """
 
+from app.database import service_transaction, repository_connection
+from models.analytics_period import AnalyticsPeriod
+from repositories.operational_analytics import operational_analytics
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 from uuid import UUID, uuid4
@@ -109,34 +112,21 @@ class OrganizationManagementService:
         if not isinstance(org_name, str) or not org_name:
             org_name = "Unknown organization"
 
-        workers = self.list_workers(organization_id, page=1, page_size=500)["items"]
+        counts = self.workers_repo.directory_counts(organization_id)
         supervisors = self.list_supervisors(organization_id)
         departments = self.list_departments(organization_id)
         workflows = self.list_workflows(organization_id)
 
-        total_workers = len(workers)
-        active_workers = sum(1 for w in workers if w.status != "DEACTIVATED")
-        available_workers = sum(1 for w in workers if w.status == "READY")
-        working_workers = sum(1 for w in workers if w.status == "WORKING")
-
-        completed_tasks = 0
-        in_progress_tasks = 0
-        pending_tasks = 0
+        total_workers = counts["total"]
+        active_workers = counts["active"]
+        available_workers = counts["ready"]
+        working_workers = counts["working"]
+        metrics = operational_analytics(organization_id)
+        completed_tasks = metrics.tasks_completed_count
+        in_progress_tasks = metrics.tasks_in_progress_count
+        pending_tasks = metrics.tasks_pending_count
+        completion_rate = metrics.workflow_completion_rate
         org_tasks = self.tasks_repo.list_by_organization_id(organization_id)
-        for task in org_tasks:
-            for assignment in self.worker_task_assignments_repo.list_by_task_id(task["id"]):
-                st = assignment.get("status")
-                if st == "completed":
-                    completed_tasks += 1
-                elif st == "in_progress":
-                    in_progress_tasks += 1
-                elif st == "assigned":
-                    pending_tasks += 1
-        total_assignments = completed_tasks + in_progress_tasks + pending_tasks
-        completion_rate = (
-            round((completed_tasks / total_assignments) * 100.0, 1)
-            if total_assignments > 0 else 0.0
-        )
         datasets_count = len(self.datasets_repo.list_by_organization(organization_id))
         recent_activity = [
             {
@@ -161,7 +151,7 @@ class OrganizationManagementService:
         )
         utilization = (
             round((working_workers / total_workers) * 100.0, 1)
-            if total_workers > 0 else 0.0
+            if total_workers > 0 else None
         )
 
         return OrganizationDashboardKPIs(
@@ -971,6 +961,7 @@ class OrganizationManagementService:
         rows = self.workflows_repo.list_by_organization_id(organization_id)
         return [self._workflow_item(row) for row in rows]
 
+    @service_transaction()
     def create_workflow(
         self,
         organization_id: UUID,
@@ -999,7 +990,6 @@ class OrganizationManagementService:
             raise ConflictError(f"A workflow named '{payload.name}' already exists.")
 
         workflow_row: Dict[str, Any] | None = None
-        created_step_ids: List[UUID] = []
         try:
             workflow_row = self.workflows_repo.create(
                 organization_id=organization_id,
@@ -1011,7 +1001,7 @@ class OrganizationManagementService:
                 estimated_duration_minutes=estimated,
             )
             for index, spec in enumerate(specs, start=1):
-                step_row = self.workflow_steps_repo.create(
+                self.workflow_steps_repo.create(
                     workflow_id=workflow_row["id"],
                     step_order=index,
                     name=spec["title"],
@@ -1021,25 +1011,9 @@ class OrganizationManagementService:
                     expected_duration_seconds=spec["expected_duration_seconds"],
                     required_intent=spec["required_intent"],
                 )
-                created_step_ids.append(step_row["id"])
         except errors.UniqueViolation:
             # Duplicate (organization_id, name) raced past the pre-check.
             raise ConflictError(f"A workflow named '{payload.name}' already exists.")
-        except Exception:
-            # Partial failure: remove any rows already written (separate
-            # connections per repo call, so no transaction rolls back for us).
-            for step_id in created_step_ids:
-                try:
-                    self.workflow_steps_repo.delete_by_id(step_id)
-                except Exception:
-                    pass
-            if workflow_row is not None:
-                try:
-                    self.workflows_repo.delete_by_id(workflow_row["id"])
-                except Exception:
-                    pass
-            raise
-
         self.audit_repo.create(
             organization_id=organization_id,
             actor_user_id=actor_id,
@@ -1050,6 +1024,7 @@ class OrganizationManagementService:
         )
         return self._workflow_item(workflow_row)
 
+    @service_transaction()
     def update_workflow(
         self,
         organization_id: UUID,
@@ -1058,6 +1033,9 @@ class OrganizationManagementService:
         actor_id: UUID,
     ) -> WorkflowTemplate:
         """Update an approved workflow definition — persisted, not audit-only."""
+        with repository_connection() as conn:
+            conn.execute("SELECT id FROM workflows WHERE id=%s AND organization_id=%s FOR UPDATE",
+                         (workflow_id, organization_id))
         wf = self.workflows_repo.get_by_id(workflow_id)
         if not wf or wf["organization_id"] != organization_id:
             raise NotFoundError("Workflow not found.")
@@ -1102,6 +1080,11 @@ class OrganizationManagementService:
 
         step_count = None
         if changes.get("steps") is not None:
+            with repository_connection() as conn:
+                assigned = conn.execute("SELECT 1 FROM workflow_assignments WHERE workflow_id=%s LIMIT 1",
+                                        (workflow_id,)).fetchone()
+                if assigned:
+                    raise ConflictError("Assigned workflows retain their instructions. Create a new template to change steps.")
             specs = [self._step_spec(step) for step in changes["steps"]]
             self._replace_steps(workflow_id, specs)
             step_count = len(specs)
@@ -1225,7 +1208,7 @@ class OrganizationManagementService:
     # 8. Operational & Accessibility Analytics (§ 21, § 22)
     # =========================================================================
 
-    def get_organization_analytics(self, organization_id: UUID) -> OrganizationAnalyticsSummary:
+    def get_organization_analytics(self, organization_id: UUID, period: AnalyticsPeriod | None = None) -> OrganizationAnalyticsSummary:
         """Aggregate operational + accessibility analytics from PostgreSQL.
 
         Previously tasks_completed_count=19, tasks_in_progress_count=3,
@@ -1234,70 +1217,24 @@ class OrganizationManagementService:
         emergency_stops_count=0 were hardcoded constants. Every value is now
         computed from real rows.
         """
-        workers = self.list_workers(organization_id, page=1, page_size=500)["items"]
-        total = len(workers)
-        active = sum(1 for w in workers if w.status not in ("DEACTIVATED", "INVITED"))
-
-        gesture_ready = sum(1 for w in workers if w.interaction_mode in ("gesture", "multimodal"))
-        voice_ready = sum(1 for w in workers if w.interaction_mode in ("voice", "multimodal"))
-        multi_ready = sum(1 for w in workers if w.interaction_mode == "multimodal")
-        needing_training = sum(1 for w in workers if not w.training_completed)
-
-        # Task metrics from real assignments
-        assigned_count = 0
-        completed_count = 0
-        in_progress_count = 0
-        durations: List[float] = []
-        for task in self.tasks_repo.list_by_organization_id(organization_id):
-            for a in self.worker_task_assignments_repo.list_by_task_id(task["id"]):
-                assigned_count += 1
-                st = a.get("status")
-                if st == "completed":
-                    completed_count += 1
-                    if a.get("started_at") and a.get("completed_at"):
-                        dur = (a["completed_at"] - a["started_at"]).total_seconds() / 60.0
-                        durations.append(dur)
-                elif st in ("in_progress", "assigned", "paused"):
-                    in_progress_count += 1
-
-        avg_duration = round(sum(durations) / len(durations), 1) if durations else 0.0
-        completion_rate = (
-            round((completed_count / assigned_count) * 100.0, 1) if assigned_count else 0.0
-        )
-
-        # Assistance metrics from real rows
-        assistance_rows = self.assistance_repo.list_by_organization_id(organization_id)
-        total_assistance = len(assistance_rows)
-        resolution_times: List[float] = []
-        emergency_count = 0
-        for r in assistance_rows:
-            if r.get("resolved_at") and r.get("requested_at"):
-                delta = r["resolved_at"] - r["requested_at"]
-                resolution_times.append(delta.total_seconds() / 60.0)
-            reason = (r.get("reason") or "").lower()
-            if (
-                r.get("priority") == "urgent" or "emergency" in reason
-            ) and r.get("status") in ("open", "acknowledged", "in_progress"):
-                emergency_count += 1
-        avg_resolution = (
-            round(sum(resolution_times) / len(resolution_times), 1) if resolution_times else 0.0
-        )
+        counts = self.workers_repo.directory_counts(organization_id)
+        metrics = operational_analytics(organization_id, period)
 
         return OrganizationAnalyticsSummary(
             organization_id=organization_id,
-            total_workers=total,
-            active_workers=active,
-            tasks_completed_count=completed_count,
-            tasks_in_progress_count=in_progress_count,
-            average_task_duration_minutes=avg_duration,
-            workflow_completion_rate=completion_rate,
-            total_assistance_requests=total_assistance,
-            average_resolution_time_minutes=avg_resolution,
-            emergency_stops_count=emergency_count,
-            gesture_ready_workers_count=gesture_ready,
-            voice_ready_workers_count=voice_ready,
-            multimodal_ready_workers_count=multi_ready,
-            workers_needing_training_count=needing_training,
+            total_workers=counts["total"],
+            active_workers=counts["active"],
+            tasks_completed_count=metrics.tasks_completed_count,
+            tasks_in_progress_count=metrics.tasks_in_progress_count,
+            average_task_duration_minutes=metrics.average_task_duration_minutes,
+            workflow_completion_rate=metrics.workflow_completion_rate,
+            total_assistance_requests=metrics.total_assistance_requests,
+            average_resolution_time_minutes=metrics.average_resolution_time_minutes,
+            emergency_stops_count=metrics.emergency_stops_count,
+            gesture_ready_workers_count=counts["gesture"],
+            voice_ready_workers_count=counts["voice"],
+            multimodal_ready_workers_count=counts["multi"],
+            workers_needing_training_count=counts["training"],
         )
 
     # 9. Immutable Audit Log Trail (§ 23)

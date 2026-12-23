@@ -457,7 +457,10 @@ export function MediaPipeHandTracker({
           handLandmarkerInstance = await createLandmarker('CPU');
         }
 
-        if (!isComponentMounted) return;
+        if (!isComponentMounted) {
+          handLandmarkerInstance.close();
+          return;
+        }
 
         // 3. Start Camera Stream (FR-01 User Input Capture)
         if (typeof navigator !== 'undefined' && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
@@ -473,7 +476,12 @@ export function MediaPipeHandTracker({
               },
               audio: false,
             });
+            if (!isComponentMounted) {
+              cameraStream.getTracks().forEach(track => track.stop());
+              return;
+            }
           } catch (mediaErr: any) {
+            if (!isComponentMounted) return;
             console.error('Camera getUserMedia error:', mediaErr);
             if (mediaErr?.name === 'NotAllowedError' || mediaErr?.name === 'PermissionDeniedError') {
               setPermissionDenied(true);
@@ -564,6 +572,7 @@ export function MediaPipeHandTracker({
       }
 
       // 4. Stable 60 FPS Video Frame Detection Loop
+      let lastVideoTime = -1;
       const processVideoFrame = () => {
         if (!isComponentMounted) return;
 
@@ -578,7 +587,8 @@ export function MediaPipeHandTracker({
         const video = videoRef.current;
         const canvas = canvasRef.current;
 
-        if (video && canvas && handLandmarkerInstance && video.readyState >= 2 && video.videoWidth > 0) {
+        if (!document.hidden && video && canvas && handLandmarkerInstance && video.readyState >= 2 && video.videoWidth > 0 && video.currentTime !== lastVideoTime) {
+          lastVideoTime = video.currentTime;
           // Keep the canvas backing store matched to the DISPLAYED size so the
           // skeleton overlay is pixel-exact on the enlarged camera area (a
           // fixed 640x480 buffer would be CSS-stretched and distorted).

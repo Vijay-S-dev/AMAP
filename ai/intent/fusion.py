@@ -204,7 +204,7 @@ class CrossModalFusionEngine:
             fused_action=action,
             fused_confidence=best_input.confidence,
             fusion_strategy=FusionStrategy.SINGLE_MODE,
-            requires_confirmation=action in SAFETY_CRITICAL_ACTIONS,
+            requires_confirmation=action in SAFETY_CRITICAL_ACTIONS or best_input.confidence < 0.70,
             contributing_modes=[best_input.mode],
             spatial_target_id=best_input.spatial_target,
             validation_status="valid",

@@ -11,7 +11,7 @@ from uuid import UUID
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
-from app.database import get_db_connection
+from app.database import repository_connection
 
 
 class AuditEventsRepository:
@@ -22,7 +22,7 @@ class AuditEventsRepository:
         audit_event_id: UUID,
     ) -> dict[str, Any] | None:
         """Return an audit event by ID, or None if it does not exist."""
-        with get_db_connection() as connection:
+        with repository_connection() as connection:
             with connection.cursor(row_factory=dict_row) as cursor:
                 cursor.execute(
                     """
@@ -48,7 +48,7 @@ class AuditEventsRepository:
         organization_id: UUID,
     ) -> list[dict[str, Any]]:
         """Return all audit events for an organization."""
-        with get_db_connection() as connection:
+        with repository_connection() as connection:
             with connection.cursor(row_factory=dict_row) as cursor:
                 cursor.execute(
                     """
@@ -75,7 +75,7 @@ class AuditEventsRepository:
         actor_user_id: UUID,
     ) -> list[dict[str, Any]]:
         """Return all audit events performed by a user."""
-        with get_db_connection() as connection:
+        with repository_connection() as connection:
             with connection.cursor(row_factory=dict_row) as cursor:
                 cursor.execute(
                     """
@@ -102,7 +102,7 @@ class AuditEventsRepository:
         event_type: str,
     ) -> list[dict[str, Any]]:
         """Return all audit events with a given event type."""
-        with get_db_connection() as connection:
+        with repository_connection() as connection:
             with connection.cursor(row_factory=dict_row) as cursor:
                 cursor.execute(
                     """
@@ -130,7 +130,7 @@ class AuditEventsRepository:
         resource_id: UUID,
     ) -> list[dict[str, Any]]:
         """Return all audit events for a specific resource."""
-        with get_db_connection() as connection:
+        with repository_connection() as connection:
             with connection.cursor(row_factory=dict_row) as cursor:
                 cursor.execute(
                     """
@@ -166,7 +166,7 @@ class AuditEventsRepository:
         event_data: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         """Create and return an audit event."""
-        with get_db_connection() as connection:
+        with repository_connection() as connection:
             with connection.cursor(row_factory=dict_row) as cursor:
                 cursor.execute(
                     """
@@ -201,7 +201,6 @@ class AuditEventsRepository:
                 )
 
                 audit_event = cursor.fetchone()
-                connection.commit()
 
                 return audit_event
 
@@ -210,7 +209,7 @@ class AuditEventsRepository:
         audit_event_id: UUID,
     ) -> bool:
         """Delete an audit event and return whether it was deleted."""
-        with get_db_connection() as connection:
+        with repository_connection() as connection:
             with connection.cursor() as cursor:
                 cursor.execute(
                     """
@@ -221,6 +220,5 @@ class AuditEventsRepository:
                 )
 
                 deleted = cursor.rowcount == 1
-                connection.commit()
 
                 return deleted

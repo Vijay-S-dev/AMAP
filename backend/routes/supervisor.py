@@ -13,6 +13,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from app.dependencies import get_current_user, require_permissions, require_roles
+from models.analytics_period import AnalyticsPeriod
 from models.auth import AuthenticatedUserContext
 from models.supervisor import (
     AssistanceResolvePayload,
@@ -285,11 +286,12 @@ def list_emergency_events(
     summary="Get operational support and performance analytics",
 )
 def get_analytics(
+    period: AnalyticsPeriod = Depends(),
     current_user: AuthenticatedUserContext = Depends(get_current_user),
     service: SupervisorService = Depends(get_supervisor_service),
 ) -> SupervisorAnalytics:
     """Return aggregated operational completion and assistance resolution metrics."""
-    return service.get_operational_analytics(organization_id=current_user.organization_id)
+    return service.get_operational_analytics(organization_id=current_user.organization_id, period=period)
 
 
 @router.get(

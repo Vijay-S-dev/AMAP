@@ -10,6 +10,8 @@ from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 from uuid import UUID
 
+from models.analytics_period import AnalyticsPeriod
+from repositories.operational_analytics import operational_analytics
 from models.supervisor import (
     AssistanceResolvePayload,
     AssistanceResponsePayload,
@@ -857,59 +859,12 @@ class SupervisorService:
         requests = self.list_assistance_requests(organization_id)
         return [r for r in requests if r.get("is_emergency") and r.get("status") in ("open", "acknowledged", "in_progress")]
 
-    def get_operational_analytics(self, organization_id: UUID) -> SupervisorAnalytics:
+    def get_operational_analytics(self, organization_id: UUID, period: AnalyticsPeriod | None = None) -> SupervisorAnalytics:
         """
         Aggregate actual operational metrics and assistance resolution data.
         Zero mock statistics.
         """
-        all_tasks = self.tasks_repo.list_by_organization_id(organization_id) if hasattr(self.tasks_repo, "list_by_organization_id") else []
-        assigned = 0
-        completed = 0
-        in_prog = 0
-        durations: List[float] = []
-
-        for task in all_tasks:
-            assignments = self.worker_task_assignments_repo.list_by_task_id(task["id"])
-            for a in assignments:
-                assigned += 1
-                st = a.get("status")
-                if st == "completed":
-                    completed += 1
-                    if a.get("started_at") and a.get("completed_at"):
-                        dur = (a["completed_at"] - a["started_at"]).total_seconds() / 60.0
-                        durations.append(dur)
-                elif st in ("in_progress", "assigned", "paused"):
-                    in_prog += 1
-
-        avg_dur = round(sum(durations) / len(durations), 1) if durations else 0.0
-        completion_rate = round((completed / max(1, assigned)) * 100.0 if assigned > 0 else 0.0, 1)
-
-        reqs = self.assistance_requests_repo.list_by_organization_id(organization_id)
-        total_reqs = len(reqs)
-        resolved_reqs = sum(1 for r in reqs if r.get("status") == "resolved")
-
-        res_times: List[float] = []
-        emergency_count = 0
-        for r in reqs:
-            if r.get("priority") == "urgent" or "emergency" in (r.get("reason") or "").lower():
-                emergency_count += 1
-            if r.get("requested_at") and r.get("resolved_at"):
-                t = (r["resolved_at"] - r["requested_at"]).total_seconds() / 60.0
-                res_times.append(t)
-
-        avg_res_time = round(sum(res_times) / len(res_times), 1) if res_times else 0.0
-
-        return SupervisorAnalytics(
-            tasks_assigned_count=assigned,
-            tasks_completed_count=completed,
-            tasks_in_progress_count=in_prog,
-            average_task_duration_minutes=avg_dur,
-            workflow_completion_rate=completion_rate,
-            total_assistance_requests=total_reqs,
-            resolved_assistance_requests=resolved_reqs,
-            average_resolution_time_minutes=avg_res_time,
-            emergency_stops_count=emergency_count,
-        )
+        return operational_analytics(organization_id, period)
 
     def list_audit_timeline(self, organization_id: UUID, limit: int = 50) -> List[SupervisorAuditEvent]:
         """List immutable audit events for the organization."""

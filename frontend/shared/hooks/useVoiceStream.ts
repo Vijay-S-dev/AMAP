@@ -234,7 +234,6 @@ export function useVoiceStream({
       }
       reconnectAttemptsRef.current = 0;
       setPartialText('');
-      updateState('LISTENING');
     };
 
     socket.onmessage = (event) => {
@@ -244,6 +243,10 @@ export function useVoiceStream({
       try {
         payload = JSON.parse(event.data);
       } catch {
+        return;
+      }
+      if (payload.type === 'ready') {
+        updateState('LISTENING');
         return;
       }
       if (payload.type === 'partial') {
@@ -291,6 +294,7 @@ export function useVoiceStream({
           // Fatal: stop streaming; a failed stream must never execute commands.
           activeRef.current = false;
           teardownSocket();
+          teardownAudio();
         }
       }
     };
@@ -304,6 +308,7 @@ export function useVoiceStream({
       wsRef.current = null;
       if (!activeRef.current) return;
       if (isFatalClose(event.code)) {
+        teardownAudio();
         activeRef.current = false;
         updateState('ERROR');
         callbacksRef.current.onError(
@@ -324,7 +329,7 @@ export function useVoiceStream({
         if (mountedRef.current && activeRef.current) connectSocket();
       }, delay);
     };
-  }, [teardownSocket, updateState]);
+  }, [teardownSocket, teardownAudio, updateState]);
 
   useEffect(() => {
     if (languageRef.current === language) return;

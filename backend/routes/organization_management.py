@@ -18,6 +18,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from app.dependencies import require_roles
+from models.analytics_period import AnalyticsPeriod
 from models.auth import AuthenticatedUserContext
 from models.enterprise_organization import (
     DatasetItem,
@@ -467,11 +468,12 @@ def get_emergency_events(
     summary="Get organization operational & accessibility analytics",
 )
 def get_organization_analytics(
+    period: AnalyticsPeriod = Depends(),
     admin_user: AuthenticatedUserContext = Depends(require_roles("admin", "organization_admin", "super_admin")),
     service: OrganizationManagementService = Depends(get_org_management_service),
 ) -> OrganizationAnalyticsSummary:
     """Retrieve aggregate non-medical operational and accessibility readiness analytics."""
-    return service.get_organization_analytics(organization_id=admin_user.organization_id)
+    return service.get_organization_analytics(organization_id=admin_user.organization_id, period=period)
 
 
 @router.get(

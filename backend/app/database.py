@@ -6,6 +6,8 @@ Database connections should be obtained through this module rather than
 created directly inside route handlers.
 """
 
+from contextlib import contextmanager
+from contextvars import ContextVar
 from typing import Generator
 
 import psycopg
@@ -42,3 +44,26 @@ def get_db() -> Generator[Connection, None, None]:
         raise
     finally:
         connection.close()
+
+_active_transaction: ContextVar[Connection | None] = ContextVar("active_transaction", default=None)
+
+
+@contextmanager
+def repository_connection():
+    """Join the current service transaction, or commit this repository call on success."""
+    shared = _active_transaction.get()
+    if shared is not None:
+        yield shared
+    else:
+        with get_db_connection() as connection:
+            yield connection
+
+
+@contextmanager
+def service_transaction():
+    with repository_connection() as connection:
+        token = _active_transaction.set(connection)
+        try:
+            yield connection
+        finally:
+            _active_transaction.reset(token)

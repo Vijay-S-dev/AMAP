@@ -359,8 +359,12 @@ class MultimodalService:
             action = list(distinct_actions)[0]
             # Probabilistic reinforcement: 1 - product(1 - C_i)
             inv_product = 1.0
-            for _, conf, _ in resolved_actions:
-                inv_product *= (1.0 - conf)
+            supporting = {}
+            for candidate, confidence, item in resolved_actions:
+                if candidate == action:
+                    supporting[item.mode] = max(confidence, supporting.get(item.mode, 0.0))
+            for confidence in supporting.values():
+                inv_product *= (1.0 - confidence)
             fused_conf = round(min(0.99, 1.0 - inv_product), 3)
 
             is_critical = action in SAFETY_CRITICAL_ACTIONS and action != "emergency_stop"

@@ -7,7 +7,7 @@
  * 100% Real Backend Data-Connected.
  */
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AssistanceQueuePanel,
   EmergencyEventBanner,
@@ -23,6 +23,8 @@ import { api } from '@/shared/api/client';
 export default function OrganizationPage() {
   const [activeTab, setActiveTab] = useState<'FLEET' | 'ASSISTANCE' | 'ANALYTICS' | 'AUDIT'>('FLEET');
   const [loading, setLoading] = useState(true);
+  const busy = useRef(false);
+  const [failedFeeds, setFailedFeeds] = useState<string[]>([]);
   const [refreshing, setRefreshing] = useState(false);
 
   // Live Data States
@@ -41,17 +43,6 @@ export default function OrganizationPage() {
   const [workers, setWorkers] = useState<any[]>([]);
   const [assistanceRequests, setAssistanceRequests] = useState<any[]>([]);
   const [emergencyEvents, setEmergencyEvents] = useState<any[]>([]);
-  const [analytics, setAnalytics] = useState({
-    tasks_assigned_count: 0,
-    tasks_completed_count: 0,
-    tasks_in_progress_count: 0,
-    average_task_duration_minutes: 0.0,
-    workflow_completion_rate: 0.0,
-    total_assistance_requests: 0,
-    resolved_assistance_requests: 0,
-    average_resolution_time_minutes: 0.0,
-    emergency_stops_count: 0,
-  });
   const [auditEvents, setAuditEvents] = useState<any[]>([]);
 
   // Modal States
@@ -62,24 +53,27 @@ export default function OrganizationPage() {
 
   // Fetch all real supervisor data from backend
   const fetchSupervisorData = useCallback(async () => {
+    if (busy.current) return;
+    busy.current = true;
     try {
       setRefreshing(true);
-      const [sumRes, wrkRes, astRes, emgRes, anaRes, audRes] = await Promise.allSettled([
+      const [sumRes, wrkRes, astRes, emgRes, audRes] = await Promise.allSettled([
         api.getSupervisorDashboard(),
         api.getSupervisorWorkers(),
         api.getSupervisorAssistance(),
         api.getSupervisorEmergencyEvents(),
-        api.getSupervisorAnalytics(),
         api.getSupervisorAudit(30),
       ]);
 
+      const labels = ['Summary', 'Workers', 'Assistance', 'Emergency events', 'Audit'];
+      setFailedFeeds(labels.filter((_, i) => [sumRes, wrkRes, astRes, emgRes, audRes][i].status === 'rejected'));
       if (sumRes.status === 'fulfilled') setSummary(sumRes.value);
       if (wrkRes.status === 'fulfilled') setWorkers(wrkRes.value);
       if (astRes.status === 'fulfilled') setAssistanceRequests(astRes.value);
       if (emgRes.status === 'fulfilled') setEmergencyEvents(emgRes.value);
-      if (anaRes.status === 'fulfilled') setAnalytics(anaRes.value);
       if (audRes.status === 'fulfilled') setAuditEvents(audRes.value);
     } finally {
+      busy.current = false;
       setLoading(false);
       setRefreshing(false);
     }
@@ -88,7 +82,7 @@ export default function OrganizationPage() {
   // Initial load + lightweight 8-second live polling
   useEffect(() => {
     fetchSupervisorData();
-    const interval = setInterval(fetchSupervisorData, 8000);
+    const interval = setInterval(() => { if (!document.hidden) void fetchSupervisorData(); }, 8000);
     return () => clearInterval(interval);
   }, [fetchSupervisorData]);
 
@@ -114,6 +108,7 @@ export default function OrganizationPage() {
       aria-label="Supervisor Operations Portal"
       style={{ display: 'flex', flexDirection: 'column', gap: '1.75rem', paddingBottom: '3rem' }}
     >
+      {failedFeeds.length > 0 && <p role="status">Could not refresh {failedFeeds.join(', ')}. Previously loaded values may be stale.</p>}
       {/* 1. Emergency Safety Halt Alert Banner (§ 8, § 29) */}
       <EmergencyEventBanner
         emergencyEvents={emergencyEvents}
@@ -168,7 +163,7 @@ export default function OrganizationPage() {
 
         {/* Real KPI Cards */}
         <div style={{ marginTop: '1.75rem' }}>
-          <SupervisorSummaryKPIs summary={summary} />
+          {loading ? <p>Loading dashboard…</p> : failedFeeds.includes('Summary') ? <p>Summary unavailable</p> : <SupervisorSummaryKPIs summary={summary} />}
         </div>
       </div>
 
@@ -240,7 +235,7 @@ export default function OrganizationPage() {
       )}
 
       {activeTab === 'ANALYTICS' && (
-        <SupervisorAnalyticsPanel analytics={analytics} />
+        <SupervisorAnalyticsPanel />
       )}
 
       {activeTab === 'AUDIT' && (

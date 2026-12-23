@@ -16,22 +16,29 @@ export function OrganizationOverviewPanel() {
   const [dwellTime, setDwellTime] = useState(500);
   const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved'>('idle');
 
+  const [loadError, setLoadError] = useState(false);
+
   useEffect(() => {
     loadData();
   }, []);
 
   const loadData = async () => {
-    const [dashData, profData] = await Promise.all([
-      api.getOrgDashboard(),
-      api.getOrgProfile(),
-    ]);
-    setDashboard(dashData);
-    setProfile(profData);
-    if (profData) {
-      setName(profData.name || '');
-      setIndustry(profData.industry || '');
-      setLocation(profData.location || '');
-      setDwellTime(profData.accessibility_defaults?.default_dwell_time_ms || 500);
+    setLoadError(false);
+    try {
+      const [dashData, profData] = await Promise.all([
+        api.getOrgDashboard(),
+        api.getOrgProfile(),
+      ]);
+      setDashboard(dashData);
+      setProfile(profData);
+      if (profData) {
+        setName(profData.name || '');
+        setIndustry(profData.industry || '');
+        setLocation(profData.location || '');
+        setDwellTime(profData.accessibility_defaults?.default_dwell_time_ms || 500);
+      }
+    } catch {
+      setLoadError(true);
     }
   };
 
@@ -60,6 +67,9 @@ export function OrganizationOverviewPanel() {
     }
   };
 
+  if (loadError) return <div role="alert">Organization data could not be loaded. <button onClick={loadData}>Retry</button></div>;
+  if (!profile || !dashboard) return <p role="status">Loading organization…</p>;
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
       {/* Top Organization Header & Overview */}
@@ -69,9 +79,9 @@ export function OrganizationOverviewPanel() {
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
               <span style={{ fontSize: '2rem' }}>🏭</span>
               <div>
-                <h2 style={{ fontSize: '1.5rem', fontWeight: 800 }}>{profile?.name || 'Acme Motors — Assembly Plant 1'}</h2>
+                <h2 style={{ fontSize: '1.5rem', fontWeight: 800 }}>{profile.name}</h2>
                 <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem', marginTop: '0.15rem' }}>
-                  {profile?.industry || 'Automotive & Electric Powertrain'} • {profile?.location || 'Sector 4 Facility'}
+                  {[profile.industry, profile.location].filter(Boolean).join(' • ')}
                 </p>
               </div>
             </div>
@@ -170,19 +180,19 @@ export function OrganizationOverviewPanel() {
             {dashboard?.total_workers_count ?? '—'}
           </div>
           <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', marginTop: '0.2rem' }}>
-            {dashboard?.active_workers_count ?? '—'} active on line
+            {dashboard?.active_workers_count ?? '—'} active workers
           </div>
         </div>
 
         <div className="glass-panel" style={{ padding: '1.25rem', borderRadius: '16px', borderLeft: '4px solid #10b981' }}>
           <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', textTransform: 'uppercase', fontWeight: 700 }}>
-            Line Utilization
+            Workers in working state
           </div>
           <div style={{ fontSize: '2rem', fontWeight: 800, marginTop: '0.25rem', color: '#10b981' }}>
             {dashboard?.current_line_utilization_percent ?? '—'}%
           </div>
           <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', marginTop: '0.2rem' }}>
-            {dashboard?.active_tasks_count ?? '—'} active assembly stations
+            {dashboard?.active_tasks_count ?? '—'} in-progress task assignments
           </div>
         </div>
 
@@ -200,7 +210,7 @@ export function OrganizationOverviewPanel() {
 
         <div className="glass-panel" style={{ padding: '1.25rem', borderRadius: '16px', borderLeft: '4px solid #f59e0b' }}>
           <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', textTransform: 'uppercase', fontWeight: 700 }}>
-            Completed Cycles
+            Completed task assignments
           </div>
           <div style={{ fontSize: '2rem', fontWeight: 800, marginTop: '0.25rem', color: '#f59e0b' }}>
             {dashboard?.completed_tasks_count ?? '—'}

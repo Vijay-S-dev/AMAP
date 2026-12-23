@@ -115,23 +115,7 @@ class WorkerProfilesRepository:
                 return deleted
 
 
-    def list_enterprise_directory(
-        self,
-        organization_id: UUID,
-        limit: int = 25,
-        offset: int = 0,
-        status_filter: str | None = None,
-        dept_filter: UUID | None = None,
-    ) -> tuple[list[dict[str, Any]], int]:
-        """
-        Real worker directory for an organization.
-
-        Joins worker_profiles + users + departments + worker_readiness and
-        derives lifecycle status (INVITED/ONBOARDING/READY/WORKING/PAUSED/
-        ASSISTANCE_REQUESTED/DEACTIVATED) from actual database state.
-        Returns (page rows, total matching count).
-        """
-        base_cte = """
+    _directory_cte = """
             WITH dir AS (
                 SELECT
                     wp.id AS worker_profile_id,
@@ -218,6 +202,38 @@ class WorkerProfilesRepository:
                 FROM dir
             )
         """
+
+    def directory_counts(self, organization_id: UUID) -> dict[str, int]:
+        with get_db_connection() as connection, connection.cursor(row_factory=dict_row) as cursor:
+            cursor.execute(self._directory_cte + """
+                SELECT count(*) AS total,
+                    count(*) FILTER (WHERE lifecycle_status NOT IN ('DEACTIVATED','INVITED')) AS active,
+                    count(*) FILTER (WHERE lifecycle_status='READY') AS ready,
+                    count(*) FILTER (WHERE lifecycle_status='WORKING') AS working,
+                    count(*) FILTER (WHERE has_readiness AND interaction_mode IN ('gesture','multimodal')) AS gesture,
+                    count(*) FILTER (WHERE has_readiness AND interaction_mode IN ('voice','multimodal')) AS voice,
+                    count(*) FILTER (WHERE has_readiness AND interaction_mode='multimodal') AS multi,
+                    count(*) FILTER (WHERE NOT overall_ready) AS training
+                FROM computed
+            """, (organization_id,))
+            return cursor.fetchone()
+
+    def list_enterprise_directory(
+        self,
+        organization_id: UUID,
+        limit: int = 25,
+        offset: int = 0,
+        status_filter: str | None = None,
+        dept_filter: UUID | None = None,
+    ) -> tuple[list[dict[str, Any]], int]:
+        """
+        Real worker directory for an organization.
+
+        Joins worker_profiles + users + departments + worker_readiness and
+        derives lifecycle status (INVITED/ONBOARDING/READY/WORKING/PAUSED/
+        ASSISTANCE_REQUESTED/DEACTIVATED) from actual database state.
+        Returns (page rows, total matching count).
+        """
         filters = ["TRUE"]
         params: list[Any] = [organization_id]
         if status_filter:
@@ -231,7 +247,7 @@ class WorkerProfilesRepository:
         with get_db_connection() as connection:
             with connection.cursor(row_factory=dict_row) as cursor:
                 cursor.execute(
-                    base_cte
+                    self._directory_cte
                     + f"""
                     SELECT COUNT(*) AS total
                     FROM computed
@@ -242,7 +258,7 @@ class WorkerProfilesRepository:
                 total = int(cursor.fetchone()["total"])
 
                 cursor.execute(
-                    base_cte
+                    self._directory_cte
                     + f"""
                     SELECT *
                     FROM computed

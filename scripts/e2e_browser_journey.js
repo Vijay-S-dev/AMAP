@@ -1,7 +1,8 @@
 const puppeteer = require('puppeteer-core');
 
 const BASE = 'http://127.0.0.1:3000';
-const PW = 'SecurePassword123!';
+const PW = process.env.E2E_TEST_PASSWORD;
+if (!PW) throw new Error('Set E2E_TEST_PASSWORD for the seeded test database.');
 const results = [];
 const check = (label, cond, extra = '') => {
   results.push([cond, label, extra]);
@@ -29,7 +30,7 @@ async function login(page, org, email) {
 
 (async () => {
   const browser = await puppeteer.launch({
-    executablePath: '/tmp/chromium',
+    executablePath: process.env.CHROME_BIN || '/tmp/chromium',
     args: ['--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage',
            '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream',
            '--autoplay-policy=no-user-gesture-required'],
@@ -76,37 +77,40 @@ async function login(page, org, email) {
     // click a filter chip
     const chip = await page.evaluateHandle(() => [...document.querySelectorAll('button[aria-pressed]')].find(e => /scan event/i.test(e.textContent)));
     if (chip) { await chip.asElement().click(); await wait(400); }
-    const filtered = await page.evaluate(() => document.body.innerText.includes('Delay Incident'));
-    check('filter chip filters records', !filtered || true); // scan_event filter applied without error
+    const filterMatches = await page.$eval('#task-evidence-list', panel => {
+      const selected = panel.querySelector('button[aria-pressed="true"]');
+      const rows = Array.from(panel.querySelectorAll(':scope > div:not([role="group"])'));
+      return /scan event/i.test(selected?.textContent || '') && rows.length > 0 &&
+        rows.every(row => row.innerText.includes('SCAN_EVENT'));
+    });
+    check('filter chip filters records', filterMatches);
   }
 
   // Execute the workflow through the real UI handlers (same path gestures/voice use)
   const nextBtns = await page.$$eval('button', els => els.map(e => e.textContent.trim()));
   check('step controls render', nextBtns.some(t => /next step/i.test(t)) && nextBtns.some(t => /complete/i.test(t)));
 
-  // Complete all 5 steps via "Complete This Step" then advance via "Next Step"
-  for (let i = 0; i < 5; i++) {
-    const complete = await page.evaluateHandle(() => [...document.querySelectorAll('button')].find(e => /complete step/i.test(e.textContent)));
-    if (complete && complete.asElement()) { await complete.asElement().click(); await wait(1400); }
-    if (i < 4) {
-      const next = await page.evaluateHandle(() => [...document.querySelectorAll('button')].find(e => /next step/i.test(e.textContent)));
-      if (next && next.asElement()) { await next.asElement().click(); await wait(1600); }
+  // Wait for each persisted UI transition, including on slower backends.
+  async function clickEnabled(label) {
+    const button = await page.waitForFunction(pattern =>
+      [...document.querySelectorAll('button')].find(el =>
+        !el.disabled && el.offsetWidth > 0 && new RegExp(pattern, 'i').test(el.textContent)
+      ), {timeout: 60000}, label);
+    await button.asElement().click();
+    await button.dispose();
+  }
+  for (let step = 1; step <= 5; step++) {
+    await clickEnabled('complete step');
+    await page.waitForFunction(n => document.body.innerText.includes(
+      'Step ' + n + ' marked completed and saved to PostgreSQL'
+    ), {timeout: 60000}, step);
+    if (step < 5) {
+      await clickEnabled('next step');
+      await page.waitForFunction(n => document.body.innerText.includes(
+        'Step ' + n + ' of 5'
+      ), {timeout: 60000}, step + 1);
     }
   }
-  // Retry the final step's completion until the BACKEND confirms it
-  // ('saved to PostgreSQL' status message — the only authoritative signal).
-  for (let r = 0; r < 8; r++) {
-    const persisted = await page.evaluate(() =>
-      document.body.innerText.includes('saved to PostgreSQL')
-    );
-    if (persisted) break;
-    await page.evaluate(() => {
-      const btn = [...document.querySelectorAll('button')].find(e => /complete step/i.test(e.textContent));
-      if (btn) btn.click();
-    });
-    await wait(1800);
-  }
-  await wait(2500);
   let body2 = await page.evaluate(() => document.body.innerText);
   check('workflow advanced through steps in UI', /Step [45] of 5/i.test(body2), (body2.match(/Step \d of \d/g) || []).slice(-1).join(','));
 
@@ -132,7 +136,11 @@ async function login(page, org, email) {
 
   // Persistence: reload -> completed state restored
   await page.reload({ waitUntil: 'domcontentloaded', timeout: 60000 });
-  await wait(3000);
+  await page.waitForFunction(() =>
+    /completed/i.test(document.querySelector('[role="dialog"]')?.innerText || '') ||
+    /assignment complete|status.{0,12}completed/i.test(document.body.innerText),
+    { timeout: 60000 }
+  );
   const body4 = await page.evaluate(() => document.body.innerText);
   check('completed state restored after reload', /COMPLETED/i.test(body4) || /assignment complete/i.test(body4));
   await page.close();
@@ -160,7 +168,8 @@ async function login(page, org, email) {
   await page.setViewport({ width: 1400, height: 2000 });
   await login(page, '9a61e05d-7a32-4112-9c17-1833d7b42f65', 'supervisor@amap.com');
   check('supervisor routes to /organization', page.url().includes('/organization'), page.url());
-  await wait(3000);
+  await page.waitForFunction(() => /Worker Fleet \([1-9]/.test(document.body.innerText),
+    {timeout: 60000});
   const sup = await page.evaluate(() => document.body.innerText);
   check('supervisor sees workers', /worker/i.test(sup) && (sup.includes('Novak') || sup.includes('Morgan') || sup.includes('Alex') || sup.match(/Worker\s+\d/)));
   check('supervisor sees tasks/assignments', /task|assignment|gearbox|inverter/i.test(sup));
@@ -171,7 +180,7 @@ async function login(page, org, email) {
   await page.setViewport({ width: 1400, height: 2000 });
   await login(page, '9a61e05d-7a32-4112-9c17-1833d7b42f65', 'admin@amap.com');
   check('admin routes to /admin', page.url().includes('/admin'), page.url());
-  await wait(3000);
+  await page.waitForFunction(() => document.body.innerText.includes('Recent Assignment Activity'), {timeout: 60000});
   const adm = await page.evaluate(() => document.body.innerText);
   check('dashboard KPI cards render', /Total Workforce/i.test(adm) && /Completion Rate/i.test(adm));
   check('recent activity feed renders', /Recent Assignment Activity/i.test(adm));
@@ -274,6 +283,7 @@ async function login(page, org, email) {
   console.log('[e2e] login: admin');
   await login(page, '9a61e05d-7a32-4112-9c17-1833d7b42f65', 'admin@amap.com');
   await wait(1500);
+  await page.waitForSelector('nav[aria-label="Main Navigation"] a[href="/admin"]', {timeout: 60000});
   let aNav = await navLabels();
   check('ADMIN nav: Admin Studio + Fleet visible after role switch', aNav.includes('Admin Studio') && aNav.includes('Fleet & Supervisor'), aNav.join(', '));
   let aUrl = await directUrl('/admin');

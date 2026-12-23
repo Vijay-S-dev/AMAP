@@ -33,23 +33,22 @@ jobs:
   backend:
     name: Migrations, seed, backend tests
     runs-on: ubuntu-24.04
-    services:
-      postgres:
-        image: postgres:16
-        env:
-          POSTGRES_DB: amap
-          POSTGRES_USER: amap_user
-          POSTGRES_PASSWORD: amap_password
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U amap_user -d amap"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 20
-    env:
-      DATABASE_URL: postgresql://amap_user:amap_password@localhost:5432/amap
     steps:
+      - name: Start isolated PostgreSQL database
+        run: |
+          password=$(openssl rand -hex 32)
+          echo "::add-mask::$password"
+          docker run --detach --name amap-postgres \
+            --publish 127.0.0.1:5432:5432 \
+            --env POSTGRES_DB=amap --env POSTGRES_USER=amap_user \
+            --env POSTGRES_PASSWORD="$password" postgres:16
+          for attempt in {1..30}; do
+            docker exec amap-postgres pg_isready -h 127.0.0.1 -U amap_user -d amap && break
+            sleep 2
+          done
+          docker exec amap-postgres pg_isready -h 127.0.0.1 -U amap_user -d amap
+          echo "DATABASE_URL=postgresql://amap_user:$password@localhost:5432/amap" >> "$GITHUB_ENV"
+
       - uses: actions/checkout@v7
 
       - uses: actions/setup-python@v7
@@ -88,7 +87,7 @@ jobs:
             {
               echo "### Backend coverage"
               echo '```'
-              grep -E "^(TOTAL|[a-z].*py)$" /tmp/pytest-cov.log | tail -25
+              grep -E "^TOTAL[[:space:]]" /tmp/pytest-cov.log | tail -25
               echo '```'
             } >> "$GITHUB_STEP_SUMMARY"
           else
@@ -216,18 +215,7 @@ jobs:
 
       - name: Login + fusion + executed action inside the stack
         run: |
-          TOKEN=$(curl -fsS -X POST http://127.0.0.1:8000/api/v1/auth/login \
-            -H 'Content-Type: application/json' \
-            -d '{"organization_id":"9a61e05d-7a32-4112-9c17-1833d7b42f65","email":"alex.worker@amap.com","password":"SecurePassword123!"}' \
-            | python3 -c 'import sys,json; print(json.load(sys.stdin)["access_token"])')
-          curl -fsS -X POST http://127.0.0.1:8000/api/v1/multimodal/fuse \
-            -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
-            -d '{"inputs":[{"mode":"gesture","raw_intent":"thumbs_up","confidence":0.92,"timestamp_ms":1700000000000}],"temporal_window_ms":1500}' \
-            | python3 -c 'import sys,json; b=json.load(sys.stdin); assert b["fused_action"]=="confirm_action", b; print("fusion ok")'
-          curl -fsS -X POST http://127.0.0.1:8000/api/v1/actions/execute \
-            -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
-            -d '{"action_name":"confirm_action","parameters":{"source":"ci-compose"}}' \
-            | python3 -c 'import sys,json; b=json.load(sys.stdin); assert b.get("success") is True, b; print("execute ok")'
+          docker compose exec -T backend python /app/scripts/ci_e2e.py
           curl -fsS http://127.0.0.1:3000/mediapipe/hand_landmarker.task -o /dev/null
           echo "gesture assets served"
 
