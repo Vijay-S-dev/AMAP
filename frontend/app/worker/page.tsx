@@ -264,6 +264,12 @@ export default function WorkerPage() {
     return () => window.clearInterval(interval);
   }, [session?.id, isEmergencyStopped]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  function applyAssignmentStatus(id: string, status: string) {
+    setAssignmentStatus(status);
+    setMyAssignments(rows => rows.map(row => row.id === id ? { ...row, status } : row));
+    setCurrentAssignment((row: any) => row?.id === id ? { ...row, status } : row);
+  }
+
   async function loadWorkstationData() {
     setTaskLoadingError(null);
     try {
@@ -315,7 +321,8 @@ export default function WorkerPage() {
 
       // 4. Find active assignment or first assigned task
       const targetAssignment =
-        assigned.find((a: any) => a.status === 'active' || a.status === 'in_progress') || assigned[0];
+        assigned.find((a: any) => a.status === 'active' || a.status === 'in_progress') ||
+        assigned.find((a: any) => a.status === 'assigned') || assigned[0];
       setAssignmentId(targetAssignment.id);
       setAssignmentStatus(targetAssignment.status);
       setCurrentAssignment(targetAssignment);
@@ -362,7 +369,7 @@ export default function WorkerPage() {
           if (started?.workflow_assignment_id) {
             currentWfAssignId = started.workflow_assignment_id;
           }
-          setAssignmentStatus(started?.status || 'in_progress');
+          applyAssignmentStatus(targetAssignment.id, started.status);
         } catch (startErr) {
           console.warn('Assignment start lifecycle notice:', startErr);
         }
@@ -987,7 +994,7 @@ export default function WorkerPage() {
         if (assignmentId && assignmentStatus === 'assigned') {
           try {
             const started = await api.startTaskAssignment(assignmentId);
-            setAssignmentStatus(started?.status || 'in_progress');
+            applyAssignmentStatus(assignmentId, started.status);
             if (started?.workflow_assignment_id) {
               workflowAssignmentIdRef.current = started.workflow_assignment_id;
               setWorkflowAssignmentId(started.workflow_assignment_id);
@@ -1146,7 +1153,7 @@ export default function WorkerPage() {
               ? 'Investigation completed and decision submitted through accessible multimodal workstation'
               : 'Assembly completed through accessible multimodal workstation',
           });
-          setAssignmentStatus('completed');
+          applyAssignmentStatus(assignmentId, 'completed');
         }
 
         let resData: any = null;
