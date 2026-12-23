@@ -242,10 +242,6 @@ export default function WorkerPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session, task]);
 
-  useEffect(() => {
-    loadWorkstationData();
-  }, []);
-
   // Session heartbeat: keeps the supervisor live worker monitor accurate
   useEffect(() => {
     if (!session || isEmergencyStopped) return;
@@ -264,13 +260,13 @@ export default function WorkerPage() {
     return () => window.clearInterval(interval);
   }, [session?.id, isEmergencyStopped]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  function applyAssignmentStatus(id: string, status: string) {
+  const applyAssignmentStatus = useCallback((id: string, status: string) => {
     setAssignmentStatus(status);
     setMyAssignments(rows => rows.map(row => row.id === id ? { ...row, status } : row));
     setCurrentAssignment((row: any) => row?.id === id ? { ...row, status } : row);
-  }
+  }, []);
 
-  async function loadWorkstationData() {
+  const loadWorkstationData = useCallback(async () => {
     setTaskLoadingError(null);
     try {
       // 1. Fetch or START the active work session (the supervisor live monitor
@@ -412,7 +408,11 @@ export default function WorkerPage() {
     } catch (err: any) {
       setTaskLoadingError(`Failed to load workstation assignment: ${err?.message || 'Backend connection error'}`);
     }
-  }
+  }, [applyAssignmentStatus]);
+
+  useEffect(() => {
+    void loadWorkstationData();
+  }, [loadWorkstationData]);
 
   // -------------------------------------------------------------------------
   // Gesture engine frame + event handling
