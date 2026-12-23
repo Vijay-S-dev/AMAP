@@ -11,7 +11,7 @@ from uuid import UUID
 
 from psycopg.rows import dict_row
 
-from app.database import get_db_connection
+from app.database import repository_connection
 
 
 class WorkerTaskAssignmentsRepository:
@@ -20,9 +20,10 @@ class WorkerTaskAssignmentsRepository:
     def get_by_id(
         self,
         worker_task_assignment_id: UUID,
+        *, for_update: bool = False,
     ) -> dict[str, Any] | None:
         """Return a worker task assignment by its ID, or None if it does not exist."""
-        with get_db_connection() as connection:
+        with repository_connection() as connection:
             with connection.cursor(row_factory=dict_row) as cursor:
                 cursor.execute(
                     """
@@ -38,7 +39,7 @@ class WorkerTaskAssignmentsRepository:
                         updated_at
                     FROM worker_task_assignments
                     WHERE id = %s
-                    """,
+                    """ + (" FOR UPDATE" if for_update else ""),
                     (worker_task_assignment_id,),
                 )
                 return cursor.fetchone()
@@ -48,7 +49,7 @@ class WorkerTaskAssignmentsRepository:
         task_id: UUID,
     ) -> list[dict[str, Any]]:
         """Return all worker task assignments for a task."""
-        with get_db_connection() as connection:
+        with repository_connection() as connection:
             with connection.cursor(row_factory=dict_row) as cursor:
                 cursor.execute(
                     """
@@ -75,7 +76,7 @@ class WorkerTaskAssignmentsRepository:
         worker_profile_id: UUID,
     ) -> list[dict[str, Any]]:
         """Return all task assignments for a worker profile."""
-        with get_db_connection() as connection:
+        with repository_connection() as connection:
             with connection.cursor(row_factory=dict_row) as cursor:
                 cursor.execute(
                     """
@@ -103,7 +104,7 @@ class WorkerTaskAssignmentsRepository:
         worker_profile_id: UUID,
     ) -> dict[str, Any]:
         """Create and return a worker task assignment."""
-        with get_db_connection() as connection:
+        with repository_connection() as connection:
             with connection.cursor(row_factory=dict_row) as cursor:
                 cursor.execute(
                     """
@@ -127,7 +128,6 @@ class WorkerTaskAssignmentsRepository:
                 )
 
                 assignment = cursor.fetchone()
-                connection.commit()
 
                 return assignment
 
@@ -139,7 +139,7 @@ class WorkerTaskAssignmentsRepository:
         completed_at: datetime | None = None,
     ) -> dict[str, Any] | None:
         """Update assignment status and optional timestamps."""
-        with get_db_connection() as connection:
+        with repository_connection() as connection:
             with connection.cursor(row_factory=dict_row) as cursor:
                 cursor.execute(
                     """
@@ -170,7 +170,6 @@ class WorkerTaskAssignmentsRepository:
                 )
 
                 assignment = cursor.fetchone()
-                connection.commit()
 
                 return assignment
 
@@ -179,7 +178,7 @@ class WorkerTaskAssignmentsRepository:
         worker_task_assignment_id: UUID,
     ) -> bool:
         """Delete a worker task assignment and return whether it was deleted."""
-        with get_db_connection() as connection:
+        with repository_connection() as connection:
             with connection.cursor() as cursor:
                 cursor.execute(
                     """
@@ -190,7 +189,6 @@ class WorkerTaskAssignmentsRepository:
                 )
 
                 deleted = cursor.rowcount == 1
-                connection.commit()
 
                 return deleted
 
@@ -200,7 +198,7 @@ class WorkerTaskAssignmentsRepository:
         limit: int = 10,
     ) -> list[dict[str, Any]]:
         """Return the most recent task assignments for an organization (live activity feed)."""
-        with get_db_connection() as connection:
+        with repository_connection() as connection:
             with connection.cursor(row_factory=dict_row) as cursor:
                 cursor.execute(
                     """

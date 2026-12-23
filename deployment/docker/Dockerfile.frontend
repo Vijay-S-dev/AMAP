@@ -22,6 +22,8 @@ WORKDIR /app
 
 # NEXT_PUBLIC_API_BASE_URL is inlined at build time by Next.js.
 # The default matches docker-compose.yml (browser -> published backend port).
+ARG NEXT_PUBLIC_DEMO_MODE=false
+ENV NEXT_PUBLIC_DEMO_MODE=${NEXT_PUBLIC_DEMO_MODE}
 ARG NEXT_PUBLIC_API_BASE_URL=http://localhost:8000/api/v1
 ENV NEXT_PUBLIC_API_BASE_URL=${NEXT_PUBLIC_API_BASE_URL}
 

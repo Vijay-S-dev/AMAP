@@ -32,40 +32,41 @@ function LoginForm() {
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [organizationId, setOrganizationId] = useState('9a61e05d-7a32-4112-9c17-1833d7b42f65');
+  const demo = process.env.NEXT_PUBLIC_DEMO_MODE === 'true';
+  const [organizationId, setOrganizationId] = useState(demo ? '9a61e05d-7a32-4112-9c17-1833d7b42f65' : '');
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
 
   // 1. Fresher Demo (New hire requiring onboarding)
   const fillDemoFresher = () => {
     setEmail('maria.newhire@amap.com');
-    setPassword('SecurePassword123!');
+    setPassword('');
     setOrganizationId('9a61e05d-7a32-4112-9c17-1833d7b42f65');
-    announce('Demo Fresher credentials filled for Maria Rodriguez (New Hire).');
+    announce('Demo Fresher account selected for Maria Rodriguez (New Hire).');
   };
 
   // 2. Existing Worker Demo (Certified returning worker)
   const fillDemoExistingWorker = () => {
     setEmail('alex.worker@amap.com');
-    setPassword('SecurePassword123!');
+    setPassword('');
     setOrganizationId('9a61e05d-7a32-4112-9c17-1833d7b42f65');
-    announce('Demo Existing Worker credentials filled for Alex Morgan (Certified).');
+    announce('Demo Existing Worker account selected for Alex Morgan (Certified).');
   };
 
   // 3. Supervisor Demo
   const fillDemoSupervisor = () => {
     setEmail('supervisor@amap.com');
-    setPassword('SecurePassword123!');
+    setPassword('');
     setOrganizationId('9a61e05d-7a32-4112-9c17-1833d7b42f65');
-    announce('Demo supervisor credentials filled.');
+    announce('Demo supervisor account selected.');
   };
 
   // 4. Admin Demo
   const fillDemoAdmin = () => {
     setEmail('admin@amap.com');
-    setPassword('SecurePassword123!');
+    setPassword('');
     setOrganizationId('9a61e05d-7a32-4112-9c17-1833d7b42f65');
-    announce('Demo administrator credentials filled.');
+    announce('Demo administrator account selected.');
   };
 
   const handleLogin = async (e: React.FormEvent) => {
@@ -188,8 +189,7 @@ function LoginForm() {
           {t('login_subtitle', language)}
         </p>
 
-        {/* Quick Demo Fill Buttons with Fresher vs Existing (§ 12, § 38) */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(135px, 1fr))', gap: '0.5rem', marginTop: '1.5rem' }}>
+        {demo && <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(135px, 1fr))', gap: '0.5rem', marginTop: '1.5rem' }}>
           <button
             type="button"
             onClick={fillDemoFresher}
@@ -222,7 +222,7 @@ function LoginForm() {
           >
             ⚙️ Admin
           </button>
-        </div>
+        </div>}
 
         {/* Login Form */}
         <form onSubmit={handleLogin} style={{ marginTop: '2rem', display: 'flex', flexDirection: 'column', gap: '1.25rem', textAlign: 'left' }}>
@@ -248,10 +248,13 @@ function LoginForm() {
               htmlFor="org-select"
               style={{ display: 'block', fontSize: '0.95rem', fontWeight: 700, marginBottom: '0.4rem', color: 'var(--text-primary)' }}
             >
-              Organization
+              Organization ID
             </label>
-            <select
+            <input
               id="org-select"
+              list={demo ? "demo-organizations" : undefined}
+              required
+              placeholder="Organization ID from your invitation"
               value={organizationId}
               onChange={(e) => setOrganizationId(e.target.value)}
               style={{
@@ -263,13 +266,14 @@ function LoginForm() {
                 color: 'var(--text-primary)',
                 fontSize: '0.95rem',
               }}
-            >
+            />
+            {demo && <datalist id="demo-organizations">
               <option value="9a61e05d-7a32-4112-9c17-1833d7b42f65">Acme Motors — Assembly Plant 1</option>
               <option value="aa100000-0000-0000-0000-000000000002">MediCare Health Systems</option>
               <option value="aa100000-0000-0000-0000-000000000003">Nexa Finance</option>
               <option value="aa100000-0000-0000-0000-000000000004">LogiCore Logistics</option>
               <option value="aa100000-0000-0000-0000-000000000005">BrightGrid Energy</option>
-            </select>
+            </datalist>}
           </div>
 
           <div>
@@ -285,7 +289,7 @@ function LoginForm() {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required
-              placeholder="alex.worker@amap.com or maria.newhire@amap.com"
+              placeholder="you@organization.com"
               style={{
                 width: '100%',
                 padding: '1rem 1.25rem',

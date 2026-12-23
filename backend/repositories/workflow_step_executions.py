@@ -11,7 +11,7 @@ from uuid import UUID
 
 from psycopg.rows import dict_row
 
-from app.database import get_db_connection
+from app.database import repository_connection
 
 
 class WorkflowStepExecutionsRepository:
@@ -22,7 +22,7 @@ class WorkflowStepExecutionsRepository:
         execution_id: UUID,
     ) -> dict[str, Any] | None:
         """Return a workflow step execution by its ID, or None if absent."""
-        with get_db_connection() as connection:
+        with repository_connection() as connection:
             with connection.cursor(row_factory=dict_row) as cursor:
                 cursor.execute(
                     """
@@ -50,7 +50,7 @@ class WorkflowStepExecutionsRepository:
         workflow_step_id: UUID,
     ) -> dict[str, Any] | None:
         """Return an execution by assignment and workflow step, or None if absent."""
-        with get_db_connection() as connection:
+        with repository_connection() as connection:
             with connection.cursor(row_factory=dict_row) as cursor:
                 cursor.execute(
                     """
@@ -81,7 +81,7 @@ class WorkflowStepExecutionsRepository:
         workflow_assignment_id: UUID,
     ) -> list[dict[str, Any]]:
         """Return all workflow step executions for an assignment."""
-        with get_db_connection() as connection:
+        with repository_connection() as connection:
             with connection.cursor(row_factory=dict_row) as cursor:
                 cursor.execute(
                     """
@@ -109,7 +109,7 @@ class WorkflowStepExecutionsRepository:
         workflow_step_id: UUID,
     ) -> list[dict[str, Any]]:
         """Return all executions for a workflow step."""
-        with get_db_connection() as connection:
+        with repository_connection() as connection:
             with connection.cursor(row_factory=dict_row) as cursor:
                 cursor.execute(
                     """
@@ -142,7 +142,7 @@ class WorkflowStepExecutionsRepository:
         notes: str | None = None,
     ) -> dict[str, Any]:
         """Create and return a workflow step execution."""
-        with get_db_connection() as connection:
+        with repository_connection() as connection:
             with connection.cursor(row_factory=dict_row) as cursor:
                 cursor.execute(
                     """
@@ -177,7 +177,6 @@ class WorkflowStepExecutionsRepository:
                 )
 
                 execution = cursor.fetchone()
-                connection.commit()
 
                 return execution
 
@@ -190,7 +189,7 @@ class WorkflowStepExecutionsRepository:
         notes: str | None = None,
     ) -> dict[str, Any] | None:
         """Update execution status and return the updated execution."""
-        with get_db_connection() as connection:
+        with repository_connection() as connection:
             with connection.cursor(row_factory=dict_row) as cursor:
                 cursor.execute(
                     """
@@ -223,7 +222,6 @@ class WorkflowStepExecutionsRepository:
                 )
 
                 execution = cursor.fetchone()
-                connection.commit()
 
                 return execution
 
@@ -232,7 +230,7 @@ class WorkflowStepExecutionsRepository:
         execution_id: UUID,
     ) -> bool:
         """Delete a workflow step execution and return whether it was deleted."""
-        with get_db_connection() as connection:
+        with repository_connection() as connection:
             with connection.cursor() as cursor:
                 cursor.execute(
                     """
@@ -243,6 +241,5 @@ class WorkflowStepExecutionsRepository:
                 )
 
                 deleted = cursor.rowcount == 1
-                connection.commit()
 
                 return deleted

@@ -9,6 +9,7 @@ from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 from uuid import UUID
 
+from app.database import service_transaction
 from models.task import TaskRead
 from models.worker import WorkerTaskAssignmentRead
 from repositories.tasks import TasksRepository
@@ -67,13 +68,14 @@ class TaskService:
             result.append(WorkerTaskAssignmentRead.model_validate(item))
         return result
 
+    @service_transaction()
     def start_task_assignment(
         self,
         assignment_id: UUID,
         worker_profile_id: UUID,
     ) -> WorkerTaskAssignmentRead:
         """Start a task assignment and ensure linked workflow assignment is in progress."""
-        assignment = self.task_assignments_repo.get_by_id(assignment_id)
+        assignment = self.task_assignments_repo.get_by_id(assignment_id, for_update=True)
         if not assignment:
             raise NotFoundError(f"Task assignment {assignment_id} not found.")
 
@@ -123,6 +125,7 @@ class TaskService:
 
         return WorkerTaskAssignmentRead.model_validate(updated)
 
+    @service_transaction()
     def complete_task_assignment(
         self,
         assignment_id: UUID,
@@ -135,14 +138,14 @@ class TaskService:
         if outcome not in ("completed", "failed", "partial", "cancelled"):
             raise ValidationError(f"Invalid outcome '{outcome}'.")
 
-        assignment = self.task_assignments_repo.get_by_id(assignment_id)
+        assignment = self.task_assignments_repo.get_by_id(assignment_id, for_update=True)
         if not assignment:
             raise NotFoundError(f"Task assignment {assignment_id} not found.")
 
         if assignment["worker_profile_id"] != worker_profile_id:
             raise UnauthorizedError("Task assignment does not belong to this worker.")
 
-        if assignment.get("status") in ("completed", "cancelled"):
+        if assignment.get("status") in ("completed", "cancelled", "archived"):
             raise ConflictError(f"Cannot complete an already {assignment['status']} task assignment.")
 
         # Investigation-task decision enforcement: when the task defines
@@ -396,6 +399,7 @@ class TaskService:
 
         return self.workflow_steps_repo.list_by_workflow_id(workflow_id)
 
+    @service_transaction()
     def record_step_execution(
         self,
         workflow_assignment_id: UUID,
@@ -405,7 +409,7 @@ class TaskService:
         execution_data: Optional[Dict[str, Any]] = None,
     ) -> Dict[str, Any]:
         """Record or update the execution of a workflow step idempotently with order validation."""
-        assignment = self.workflow_assignments_repo.get_by_id(workflow_assignment_id)
+        assignment = self.workflow_assignments_repo.get_by_id(workflow_assignment_id, for_update=True)
         if not assignment:
             raise NotFoundError(f"Workflow assignment {workflow_assignment_id} not found.")
 

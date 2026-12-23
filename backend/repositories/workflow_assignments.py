@@ -10,7 +10,7 @@ from uuid import UUID
 
 from psycopg.rows import dict_row
 
-from app.database import get_db_connection
+from app.database import repository_connection
 
 
 class WorkflowAssignmentsRepository:
@@ -19,9 +19,10 @@ class WorkflowAssignmentsRepository:
     def get_by_id(
         self,
         assignment_id: UUID,
+        *, for_update: bool = False,
     ) -> dict[str, Any] | None:
         """Return a workflow assignment by its ID, or None if absent."""
-        with get_db_connection() as connection:
+        with repository_connection() as connection:
             with connection.cursor(row_factory=dict_row) as cursor:
                 cursor.execute(
                     """
@@ -37,7 +38,7 @@ class WorkflowAssignmentsRepository:
                         updated_at
                     FROM workflow_assignments
                     WHERE id = %s
-                    """,
+                    """ + (" FOR UPDATE" if for_update else ""),
                     (assignment_id,),
                 )
 
@@ -48,7 +49,7 @@ class WorkflowAssignmentsRepository:
         workflow_id: UUID,
     ) -> list[dict[str, Any]]:
         """Return all assignments for a workflow."""
-        with get_db_connection() as connection:
+        with repository_connection() as connection:
             with connection.cursor(row_factory=dict_row) as cursor:
                 cursor.execute(
                     """
@@ -76,7 +77,7 @@ class WorkflowAssignmentsRepository:
         worker_profile_id: UUID,
     ) -> list[dict[str, Any]]:
         """Return all assignments for a worker profile."""
-        with get_db_connection() as connection:
+        with repository_connection() as connection:
             with connection.cursor(row_factory=dict_row) as cursor:
                 cursor.execute(
                     """
@@ -106,7 +107,7 @@ class WorkflowAssignmentsRepository:
         status: str = "assigned",
     ) -> dict[str, Any]:
         """Create and return a workflow assignment."""
-        with get_db_connection() as connection:
+        with repository_connection() as connection:
             with connection.cursor(row_factory=dict_row) as cursor:
                 cursor.execute(
                     """
@@ -135,7 +136,6 @@ class WorkflowAssignmentsRepository:
                 )
 
                 assignment = cursor.fetchone()
-                connection.commit()
 
                 return assignment
 
@@ -145,7 +145,7 @@ class WorkflowAssignmentsRepository:
         status: str,
     ) -> dict[str, Any] | None:
         """Update assignment status and return the updated assignment."""
-        with get_db_connection() as connection:
+        with repository_connection() as connection:
             with connection.cursor(row_factory=dict_row) as cursor:
                 cursor.execute(
                     """
@@ -169,7 +169,6 @@ class WorkflowAssignmentsRepository:
                 )
 
                 assignment = cursor.fetchone()
-                connection.commit()
 
                 return assignment
 
@@ -178,7 +177,7 @@ class WorkflowAssignmentsRepository:
         assignment_id: UUID,
     ) -> bool:
         """Delete a workflow assignment and return whether it was deleted."""
-        with get_db_connection() as connection:
+        with repository_connection() as connection:
             with connection.cursor() as cursor:
                 cursor.execute(
                     """
@@ -189,6 +188,5 @@ class WorkflowAssignmentsRepository:
                 )
 
                 deleted = cursor.rowcount == 1
-                connection.commit()
 
                 return deleted

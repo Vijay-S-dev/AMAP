@@ -135,6 +135,7 @@ export function useVoiceStream({
   const analyserRef = useRef<AnalyserNode | null>(null);
   const animFrameRef = useRef<number | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
+  const activationId = useRef(0);
   const activeRef = useRef(false); // worker wants the mic on
   const reconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const reconnectAttemptsRef = useRef(0);
@@ -207,6 +208,8 @@ export function useVoiceStream({
     if (!mountedRef.current || !activeRef.current) return;
     const token = api.getToken();
     if (!token) {
+      activeRef.current = false;
+      teardownAudio();
       updateState('ERROR');
       callbacksRef.current.onError('Not signed in — voice input unavailable.');
       return;
@@ -342,7 +345,9 @@ export function useVoiceStream({
   }, [language, connectSocket, teardownSocket]);
 
   const activate = useCallback(async () => {
-    if (activeRef.current) return;
+    if (!enabled || activeRef.current) return;
+    const id = ++activationId.current;
+    const isCurrent = () => mountedRef.current && activeRef.current && activationId.current === id;
     activeRef.current = true;
     reconnectAttemptsRef.current = 0;
     try {
@@ -358,7 +363,7 @@ export function useVoiceStream({
           autoGainControl: true,
         },
       });
-      if (!mountedRef.current || !activeRef.current) {
+      if (!isCurrent()) {
         stream.getTracks().forEach((t) => t.stop());
         return;
       }
@@ -374,6 +379,7 @@ export function useVoiceStream({
       let worklet: AudioWorkletNode;
       try {
         await context.audioWorklet.addModule(blobUrl);
+        if (!isCurrent()) return;
         worklet = new AudioWorkletNode(context, 'amap-pcm-sender');
       } finally {
         URL.revokeObjectURL(blobUrl);
@@ -412,6 +418,7 @@ export function useVoiceStream({
 
       connectSocket();
     } catch (err) {
+      if (!isCurrent()) return;
       activeRef.current = false;
       teardownAudio();
       updateState('ERROR');
@@ -425,7 +432,7 @@ export function useVoiceStream({
           : 'Microphone activation failed.';
       callbacksRef.current.onError(message);
     }
-  }, [connectSocket, teardownAudio, updateState]);
+  }, [connectSocket, enabled, teardownAudio, updateState]);
 
   const deactivate = useCallback(() => {
     activeRef.current = false;

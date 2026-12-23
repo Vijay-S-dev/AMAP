@@ -13,7 +13,7 @@ const wait = (ms) => new Promise(r => setTimeout(r, ms));
 
 async function login(page, org, email) {
   await page.goto(BASE + '/login', { waitUntil: 'networkidle2', timeout: 60000 });
-  await page.select('#org-select', org);
+  await page.type('#org-select', org);
   await page.type('#email-input', email);
   await page.type('#password-input', PW);
   await page.click('button[type="submit"]');

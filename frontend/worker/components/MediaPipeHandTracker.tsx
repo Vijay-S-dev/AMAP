@@ -515,6 +515,7 @@ export function MediaPipeHandTracker({
 
           if (videoRef.current && isComponentMounted && cameraStream) {
             videoRef.current.srcObject = cameraStream;
+            let playTimer: number | undefined;
             try {
               // FIX (stuck 'Initializing Dual-Hand Camera...' / 0 FPS):
               // video.play() can stay PENDING indefinitely (autoplay policy
@@ -526,16 +527,19 @@ export function MediaPipeHandTracker({
               // video.readyState >= 2, so proceeding is always safe.
               await Promise.race([
                 videoRef.current.play(),
-                new Promise<void>((resolve) =>
-                  window.setTimeout(() => {
+                new Promise<void>((resolve) => {
+                  playTimer = window.setTimeout(() => {
                     console.warn('[AMAP Camera] video.play() still pending after 2.5s — proceeding (frame loop guards on readyState)');
                     resolve();
-                  }, 2500)
-                ),
+                  }, 2500);
+                }),
               ]);
             } catch (playErr) {
               console.warn('Video play interrupted or muted:', playErr);
+            } finally {
+              window.clearTimeout(playTimer);
             }
+            if (!isComponentMounted) return;
             setCameraState('CAMERA_ACTIVE');
             setPipelineStatus('SEARCHING_FOR_HAND');
             callbacksRef.current.onCameraStateChange?.('CAMERA_ACTIVE');

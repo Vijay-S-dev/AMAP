@@ -10,7 +10,7 @@ from uuid import UUID
 
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
-from app.database import get_db_connection
+from app.database import repository_connection
 
 
 class TaskResultsRepository:
@@ -21,7 +21,7 @@ class TaskResultsRepository:
         task_result_id: UUID,
     ) -> dict[str, Any] | None:
         """Return a task result by ID, or None if it does not exist."""
-        with get_db_connection() as connection:
+        with repository_connection() as connection:
             with connection.cursor(row_factory=dict_row) as cursor:
                 cursor.execute(
                     """
@@ -46,7 +46,7 @@ class TaskResultsRepository:
         worker_task_assignment_id: UUID,
     ) -> dict[str, Any] | None:
         """Return the task result for a worker task assignment."""
-        with get_db_connection() as connection:
+        with repository_connection() as connection:
             with connection.cursor(row_factory=dict_row) as cursor:
                 cursor.execute(
                     """
@@ -71,7 +71,7 @@ class TaskResultsRepository:
         outcome: str,
     ) -> list[dict[str, Any]]:
         """Return all task results with the given outcome."""
-        with get_db_connection() as connection:
+        with repository_connection() as connection:
             with connection.cursor(row_factory=dict_row) as cursor:
                 cursor.execute(
                     """
@@ -100,7 +100,7 @@ class TaskResultsRepository:
         notes: str | None = None,
     ) -> dict[str, Any]:
         """Create and return a task result."""
-        with get_db_connection() as connection:
+        with repository_connection() as connection:
             with connection.cursor(row_factory=dict_row) as cursor:
                 cursor.execute(
                     """
@@ -135,7 +135,6 @@ class TaskResultsRepository:
                 )
 
                 task_result = cursor.fetchone()
-                connection.commit()
 
                 return task_result
 
@@ -147,7 +146,7 @@ class TaskResultsRepository:
         notes: str | None = None,
     ) -> dict[str, Any] | None:
         """Update and return a task result, or None if it does not exist."""
-        with get_db_connection() as connection:
+        with repository_connection() as connection:
             with connection.cursor(row_factory=dict_row) as cursor:
                 cursor.execute(
                     """
@@ -177,7 +176,6 @@ class TaskResultsRepository:
                 )
 
                 task_result = cursor.fetchone()
-                connection.commit()
 
                 return task_result
 
@@ -186,7 +184,7 @@ class TaskResultsRepository:
         task_result_id: UUID,
     ) -> bool:
         """Delete a task result and return whether it was deleted."""
-        with get_db_connection() as connection:
+        with repository_connection() as connection:
             with connection.cursor() as cursor:
                 cursor.execute(
                     """
@@ -197,6 +195,5 @@ class TaskResultsRepository:
                 )
 
                 deleted = cursor.rowcount == 1
-                connection.commit()
 
                 return deleted
