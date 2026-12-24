@@ -14,6 +14,11 @@ const outDir = join(root, 'public', 'mediapipe');
 const wasmOut = join(outDir, 'wasm');
 mkdirSync(wasmOut, { recursive: true });
 
+copyFileSync(
+  join(root, 'node_modules', '@mediapipe', 'tasks-vision', 'vision_bundle.js'),
+  join(outDir, 'vision_bundle.js')
+);
+
 const wasmSrc = join(root, 'node_modules', '@mediapipe', 'tasks-vision', 'wasm');
 if (!existsSync(wasmSrc)) {
   console.error('[mediapipe-assets] missing ' + wasmSrc + ' — run npm install');

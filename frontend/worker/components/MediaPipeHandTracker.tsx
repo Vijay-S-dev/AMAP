@@ -11,6 +11,7 @@
  * - One-Shot Dwell & Execution Release Latch
  */
 
+import { createHandInferenceWorker } from '../lib/handInferenceWorker';
 import React, { useRef, useEffect, useState, useCallback } from 'react';
 import { FilesetResolver, HandLandmarker } from '@mediapipe/tasks-vision';
 import { useAccessibility } from '@/shared/theme/AccessibilityContext';
@@ -399,6 +400,8 @@ export function MediaPipeHandTracker({
   useEffect(() => {
     let isComponentMounted = true;
     let handLandmarkerInstance: HandLandmarker | null = null;
+    const detectorAbort = new AbortController();
+    let backgroundDetector: Awaited<ReturnType<typeof createHandInferenceWorker>> | null = null;
     let cameraStream: MediaStream | null = null;
     let animationFrameId: number;
     let lastTime = performance.now();
@@ -426,42 +429,29 @@ export function MediaPipeHandTracker({
         setPermissionDenied(false);
         callbacksRef.current.onCameraStateChange?.('CAMERA_REQUESTING_PERMISSION');
 
-        // 1. Initialize WebAssembly Tasks Vision Resolver
-        const vision = await FilesetResolver.forVisionTasks(
-          '/mediapipe/wasm'
-        );
-
-        if (!isComponentMounted) return;
-
-        // 2. Initialize Dual-Hand Landmarker (numHands: 2).
-        // GPU delegate first; fall back to the CPU delegate automatically when
-        // the GPU path is unavailable on this machine (driver/WebGL issues) so
-        // gesture tracking never silently dies on exotic GPU setups.
-        const createLandmarker = (delegate: 'GPU' | 'CPU') =>
-          HandLandmarker.createFromOptions(vision, {
-            baseOptions: {
-              modelAssetPath: '/mediapipe/hand_landmarker.task',
-              delegate,
-            },
-            runningMode: 'VIDEO',
-            numHands: 2, // DETECT BOTH HANDS SIMULTANEOUSLY
-            minHandDetectionConfidence: 0.45,
-            minHandPresenceConfidence: 0.45,
-            minTrackingConfidence: 0.45,
+        const options = {
+          baseOptions: { modelAssetPath: '/mediapipe/hand_landmarker.task' },
+          runningMode: 'VIDEO' as const,
+          numHands: 2,
+          minHandDetectionConfidence: 0.45,
+          minHandPresenceConfidence: 0.45,
+          minTrackingConfidence: 0.45,
+        };
+        if (typeof Worker !== 'undefined' && typeof OffscreenCanvas !== 'undefined' &&
+            typeof createImageBitmap === 'function') {
+          try { backgroundDetector = await createHandInferenceWorker(options, detectorAbort.signal); }
+          catch (error) { if (isComponentMounted) console.warn('Background hand detector unavailable:', error); }
+        }
+        if (!isComponentMounted) { backgroundDetector?.close(); return; }
+        if (!backgroundDetector) {
+          const vision = await FilesetResolver.forVisionTasks('/mediapipe/wasm');
+          const create = (delegate: 'GPU' | 'CPU') => HandLandmarker.createFromOptions(vision, {
+            ...options, baseOptions: { ...options.baseOptions, delegate },
           });
-        try {
-          handLandmarkerInstance = await createLandmarker('GPU');
-        } catch (gpuErr) {
-          console.warn('[AMAP Camera] GPU delegate unavailable — retrying with CPU delegate:', gpuErr);
-          usingDelegate = 'CPU';
-          handLandmarkerInstance = await createLandmarker('CPU');
+          try { handLandmarkerInstance = await create('GPU'); }
+          catch { usingDelegate = 'CPU'; handLandmarkerInstance = await create('CPU'); }
+          if (!isComponentMounted) { handLandmarkerInstance.close(); return; }
         }
-
-        if (!isComponentMounted) {
-          handLandmarkerInstance.close();
-          return;
-        }
-
         // 3. Start Camera Stream (FR-01 User Input Capture)
         if (typeof navigator !== 'undefined' && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
           try {
@@ -577,7 +567,7 @@ export function MediaPipeHandTracker({
 
       // 4. Stable 60 FPS Video Frame Detection Loop
       let lastVideoTime = -1;
-      const processVideoFrame = () => {
+      const processVideoFrame = async () => {
         if (!isComponentMounted) return;
 
         frameCount++;
@@ -591,7 +581,7 @@ export function MediaPipeHandTracker({
         const video = videoRef.current;
         const canvas = canvasRef.current;
 
-        if (!document.hidden && video && canvas && handLandmarkerInstance && video.readyState >= 2 && video.videoWidth > 0 && video.currentTime !== lastVideoTime) {
+        if (!document.hidden && video && canvas && (backgroundDetector || handLandmarkerInstance) && video.readyState >= 2 && video.videoWidth > 0 && video.currentTime !== lastVideoTime) {
           lastVideoTime = video.currentTime;
           // Keep the canvas backing store matched to the DISPLAYED size so the
           // skeleton overlay is pixel-exact on the enlarged camera area (a
@@ -608,13 +598,42 @@ export function MediaPipeHandTracker({
           if (ctx) {
             let results: any = null;
             try {
-              results = handLandmarkerInstance.detectForVideo(video, now);
+              results = backgroundDetector
+                ? await backgroundDetector.detect(video, now)
+                : handLandmarkerInstance!.detectForVideo(video, now);
+              if (!isComponentMounted) return;
+              if (document.hidden) {
+                animationFrameId = requestAnimationFrame(processVideoFrame);
+                return;
+              }
               detectErrorStreak = 0;
             } catch (detectErr) {
               // Inference resilience: a GPU delegate can fail per-frame (lost
               // WebGL context, driver hiccups). Instead of silently treating
               // it as "no hand" forever, fall back to the CPU delegate after
               // a sustained failure streak so tracking recovers on its own.
+              if (!isComponentMounted) return;
+              if (backgroundDetector) {
+                backgroundDetector.close();
+                backgroundDetector = null;
+                try {
+                  const vision = await FilesetResolver.forVisionTasks('/mediapipe/wasm');
+                  handLandmarkerInstance = await HandLandmarker.createFromOptions(vision, {
+                    baseOptions: { modelAssetPath: '/mediapipe/hand_landmarker.task', delegate: 'CPU' },
+                    runningMode: 'VIDEO', numHands: 2,
+                    minHandDetectionConfidence: 0.45, minHandPresenceConfidence: 0.45, minTrackingConfidence: 0.45,
+                  });
+                  if (!isComponentMounted) { handLandmarkerInstance.close(); return; }
+                  usingDelegate = 'CPU';
+                } catch {
+                  if (isComponentMounted) {
+                    setCameraState('CAMERA_ERROR');
+                    setErrorMessage(t('camera_unavailable', language));
+                    cameraStream?.getTracks().forEach(track => track.stop());
+                  }
+                  return;
+                }
+              }
               results = null;
               detectErrorStreak++;
               if (detectErrorStreak === 20) {
@@ -639,6 +658,7 @@ export function MediaPipeHandTracker({
                         minHandPresenceConfidence: 0.45,
                         minTrackingConfidence: 0.45,
                       });
+                      if (!isComponentMounted) { handLandmarkerInstance.close(); return; }
                       console.warn('[AMAP Camera] recovered: switched to CPU delegate after repeated detect failures');
                     } catch (cpuErr) {
                       console.error('[AMAP Camera] CPU fallback failed:', cpuErr);
@@ -900,6 +920,8 @@ export function MediaPipeHandTracker({
     return () => {
       isComponentMounted = false;
       cancelAnimationFrame(animationFrameId);
+      detectorAbort.abort();
+      backgroundDetector?.close();
       if (handLandmarkerInstance && handLandmarkerInstance.close) {
         try {
           handLandmarkerInstance.close();
