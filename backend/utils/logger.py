@@ -13,9 +13,24 @@ concepts exist per approved later phases.
 
 import json
 import logging
+import re
 import sys
 from datetime import datetime, timezone
 from typing import Any, Dict
+
+
+class QueryCredentialFilter(logging.Filter):
+    """Redact query credentials while preserving Uvicorn's access-log arguments."""
+    parameter = re.compile(r"([?&]token=)[^&\s\"]+", re.IGNORECASE)
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        def redact(value):
+            return self.parameter.sub(r"\1[redacted]", value) if isinstance(value, str) else value
+
+        record.msg = redact(record.msg)
+        if isinstance(record.args, tuple):
+            record.args = tuple(redact(arg) for arg in record.args)
+        return True
 
 
 class StructuredFormatter(logging.Formatter):
@@ -44,6 +59,11 @@ def configure_logging(log_level: str = "INFO") -> None:
     """Configure root logging once, at application startup."""
     handler = logging.StreamHandler(sys.stdout)
     handler.setFormatter(StructuredFormatter())
+
+    for name in ("uvicorn.access", "uvicorn.error"):
+        logger = logging.getLogger(name)
+        if not any(isinstance(f, QueryCredentialFilter) for f in logger.filters):
+            logger.addFilter(QueryCredentialFilter())
 
     root_logger = logging.getLogger()
     root_logger.handlers = [handler]
