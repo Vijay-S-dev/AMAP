@@ -91,25 +91,21 @@ async function login(page, org, email) {
   check('step controls render', nextBtns.some(t => /next step/i.test(t)) && nextBtns.some(t => /complete/i.test(t)));
 
   // Wait for each persisted UI transition, including on slower backends.
-  async function clickEnabled(label) {
-    const button = await page.waitForFunction(pattern =>
-      [...document.querySelectorAll('button')].find(el =>
-        !el.disabled && el.offsetWidth > 0 && new RegExp(pattern, 'i').test(el.textContent)
-      ), {timeout: 60000}, label);
-    await button.asElement().click();
-    await button.dispose();
-  }
+  const completeSelector = 'button[data-amap-action-id="complete-step"]';
+  const nextSelector = 'button[data-amap-action-id="next-step"]';
+  check('one set of workflow controls', (await page.$$(completeSelector)).length === 1);
   for (let step = 1; step <= 5; step++) {
-    await clickEnabled('complete step');
-    await page.waitForFunction(n => document.body.innerText.includes(
-      'Step ' + n + ' marked completed and saved to PostgreSQL'
-    ), {timeout: 60000}, step);
-    if (step < 5) {
-      await clickEnabled('next step');
-      await page.waitForFunction(n => document.body.innerText.includes(
-        'Step ' + n + ' of 5'
-      ), {timeout: 60000}, step + 1);
-    }
+    await page.waitForFunction(n => [...document.querySelectorAll('h1')].some(h =>
+      h.innerText.includes('Step ' + n + ' of 5')), { timeout: 60000 }, step);
+    await page.waitForSelector(completeSelector + ':not(:disabled)');
+    const [response] = await Promise.all([
+      page.waitForResponse(r => r.request().method() === 'POST' &&
+        /\/steps\/[^/]+\/execute$/.test(new URL(r.url()).pathname), { timeout: 60000 }),
+      page.click(completeSelector),
+    ]);
+    check('step ' + step + ' persisted', response.ok(), String(response.status()));
+    await page.waitForSelector(completeSelector + ':disabled', { timeout: 60000 });
+    if (step < 5) await page.click(nextSelector);
   }
   let body2 = await page.evaluate(() => document.body.innerText);
   check('workflow advanced through steps in UI', /Step [45] of 5/i.test(body2), (body2.match(/Step \d of \d/g) || []).slice(-1).join(','));

@@ -1797,27 +1797,6 @@ export default function WorkerPage() {
             />
           </WorkflowStepViewer>
 
-          <WorkflowStepViewer
-            currentStep={currentStep}
-            totalSteps={task.steps.length}
-            currentStepIndex={currentStepIndex}
-            completedStepIds={completedStepIds}
-            onNextStep={handleNextStep}
-            onPreviousStep={handlePreviousStep}
-            onCompleteStep={handleCompleteStep}
-            onRequestAssistance={() => setIsAssistanceOpen(true)}
-            onEmergencyStop={handleEmergencyStop}
-          >
-            {/* Real drag & drop assembly bench for the current step */}
-            <AssemblyDragBench
-              partId={currentStep.id}
-              partLabel={currentStep.spatialTargetId || `Step ${currentStep.stepNumber} Component`}
-              zoneLabel={`Assembly Zone — Step ${currentStep.stepNumber}`}
-              installed={Boolean(installedParts[currentStep.id]) || currentStepCompleted}
-              onPartInstalled={handlePartInstalled}
-            />
-          </WorkflowStepViewer>
-
           {/* Investigation evidence — real dataset_records linked to this
               task via task_evidence (no frontend fallback data). */}
           {(task.evidence?.length ?? 0) > 0 && (
